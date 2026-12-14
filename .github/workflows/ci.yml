@@ -1,0 +1,37 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      # The server suite starts the Worker under `wrangler dev` with local D1, R2 and Durable Objects.
+      - run: pnpm test
+      # The packages people install: @chatbox/sdk, @chatbox/eve, @chatbox/pi-durable.
+      - run: pnpm build
+
+      # Catches anything that only breaks when the app is bundled.
+      - name: Bundle the app (web)
+        working-directory: apps/mobile
+        run: npx expo export --platform web --output-dir "$RUNNER_TEMP/web"
