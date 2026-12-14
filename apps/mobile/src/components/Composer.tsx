@@ -40,7 +40,8 @@ export function Composer({
   placeholder = "Message",
   meId,
 }: {
-  onSend: (draft: Draft) => void;
+  /** Return (or resolve) false if it wasn't sent, to put the draft back. */
+  onSend: (draft: Draft) => void | boolean | Promise<boolean | void>;
   onEdit?: (message: ChatMessage, text: string) => void;
   onTyping?: (state: "start" | "stop") => void;
   replyTo?: ChatMessage | null;
@@ -105,7 +106,15 @@ export function Composer({
       onEdit?.(editing, text.trim());
       onCancelEdit?.();
     } else {
-      onSend({ text: text.trim(), files, replyToId: replyTo?.id ?? null, effect: effect ?? null });
+      const draft = { text: text.trim(), files, replyToId: replyTo?.id ?? null, effect: effect ?? null };
+      const sent = onSend(draft);
+      const restore = (ok: boolean | void) => {
+        if (ok !== false) return;
+        setText(draft.text);
+        setFiles(draft.files);
+      };
+      if (sent instanceof Promise) void sent.then(restore, () => restore(false));
+      else restore(sent);
       onCancelReply?.();
     }
     setText("");
@@ -218,8 +227,16 @@ export function Composer({
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tray}>
                 {files.map((file, i) => (
                   <View key={file.uri + i} style={styles.thumbWrap}>
-                    {file.kind === "image" || file.kind === "video" ? (
+                    {file.kind === "image" || (file.kind === "video" && Platform.OS !== "ios") ? (
                       <Image source={{ uri: file.uri }} style={styles.thumb} contentFit="cover" />
+                    ) : file.kind === "video" ? (
+                      // iOS can't draw a frame from a video file here: show a tile instead.
+                      <View style={[styles.thumb, styles.fileThumb, { backgroundColor: "#1C1C1E" }]}>
+                        <Icon name="play" size={22} color="#FFFFFF" />
+                        {file.durationMs ? (
+                          <Text style={[styles.fileThumbName, { color: "#FFFFFF" }]}>{formatDuration(file.durationMs)}</Text>
+                        ) : null}
+                      </View>
                     ) : (
                       <View style={[styles.thumb, styles.fileThumb, { backgroundColor: theme.fill }]}>
                         <Icon name="file" size={22} color={theme.secondaryLabel} />

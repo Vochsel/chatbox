@@ -11,17 +11,23 @@ import { Icon } from "../components/Icon";
 import { api, ApiError } from "../lib/api";
 import { PRIVACY_URL, TERMS_URL } from "../lib/config";
 import { useTheme } from "../theme";
+import { getLocales } from "expo-localization";
 
 const open = (url: string) => void WebBrowser.openBrowserAsync(url).catch(() => {});
 
+/** The phone's region setting (not its language), so local numbers need no +code. */
 function deviceCountry(): CountryCode {
+  const candidates: (string | null | undefined)[] = getLocales().map((l) => l.regionCode);
   try {
-    const region = new Intl.Locale(Intl.DateTimeFormat().resolvedOptions().locale).maximize().region;
-    if (region) {
+    candidates.push(new Intl.Locale(Intl.DateTimeFormat().resolvedOptions().locale).maximize().region);
+  } catch {}
+  for (const region of candidates) {
+    if (!region) continue;
+    try {
       getCountryCallingCode(region as CountryCode);
       return region as CountryCode;
-    }
-  } catch {}
+    } catch {}
+  }
   return "US";
 }
 

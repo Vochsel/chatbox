@@ -393,6 +393,19 @@ describe("Chatbox API", () => {
     bobLive.ws.close();
   });
 
+  it("stops pushing to a device once its session ends", async () => {
+    const hank = await signIn("Hank");
+    await api(hank, "POST", "/v1/me/push-tokens", { token: "ExponentPushToken[hank-test]", platform: "ios" });
+    const conversation = await api<Conversation>(alice, "POST", "/v1/conversations", { participants: [{ phone: hank.phone }] });
+    await api(alice, "POST", `/v1/conversations/${conversation.id}/messages`, { text: "hi hank" });
+    await eventually(() => pushes.find((p) => p.to === "ExponentPushToken[hank-test]"), "push to Hank");
+
+    await api(null, "POST", "/v1/auth/logout", { refresh_token: hank.session.refresh_token });
+    await api(alice, "POST", `/v1/conversations/${conversation.id}/messages`, { text: "still there?" });
+    await new Promise((r) => setTimeout(r, 500));
+    expect(pushes.some((p) => p.body === "still there?")).toBe(false);
+  });
+
   it("edits, unsends and reacts with the iMessage rules", async () => {
     const conversation = await api<Conversation>(alice, "POST", "/v1/conversations", { participants: [{ phone: bob.phone }] });
     const message = await api<Message>(alice, "POST", `/v1/conversations/${conversation.id}/messages`, {

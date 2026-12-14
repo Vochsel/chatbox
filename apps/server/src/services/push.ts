@@ -14,7 +14,14 @@ export type PushNote = {
 
 /** Send through Expo's free push service, which relays to APNs and FCM. */
 export async function sendPush(env: Env, userId: string, note: PushNote): Promise<void> {
-  const tokens = await all<{ token: string }>(env.DB, "SELECT token FROM push_tokens WHERE user_id = ?", userId);
+  // Only devices still signed in: a token's session must be live.
+  const tokens = await all<{ token: string }>(
+    env.DB,
+    `SELECT t.token FROM push_tokens t LEFT JOIN sessions s ON s.id = t.session_id
+      WHERE t.user_id = ? AND (t.session_id IS NULL OR (s.revoked_at IS NULL AND s.expires_at > ?))`,
+    userId,
+    new Date().toISOString(),
+  );
   if (tokens.length === 0) return;
   const messages = tokens.map(({ token }) => ({
     to: token,

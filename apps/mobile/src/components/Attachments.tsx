@@ -54,7 +54,15 @@ export function VideoAttachment({ media, uploading }: { media: Media; uploading?
   });
   return (
     <Pressable onPress={() => !uploading && openViewer(media)} style={[styles.media, size, styles.video]}>
-      <VideoView player={player} style={StyleSheet.absoluteFill} contentFit="cover" nativeControls={false} pointerEvents="none" />
+      <VideoView
+        player={player}
+        style={StyleSheet.absoluteFill}
+        contentFit="cover"
+        nativeControls={false}
+        pointerEvents="none"
+        // A TextureView clips to the rounded bubble and scrolls with the list on Android.
+        surfaceType="textureView"
+      />
       <View style={styles.playBadge}>
         <Icon name="play" size={22} color="#FFFFFF" />
       </View>

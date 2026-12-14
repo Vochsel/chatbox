@@ -6,6 +6,7 @@ import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { KeyboardProvider } from "react-native-keyboard-controller";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { DialogHost } from "../components/DialogHost";
+import { watchForSignOut } from "../lib/account";
 import { api } from "../lib/api";
 import { chat, loadConversations } from "../lib/chat";
 import { listenForNotificationTaps, registerForPush, setBadge } from "../lib/notifications";
@@ -17,6 +18,9 @@ import { widgetData } from "../widgets/data";
 import { syncWidgets } from "../widgets/sync";
 
 void SplashScreen.preventAutoHideAsync().catch(() => {});
+
+// A chat opened from a notification or widget has the conversation list underneath it.
+export const unstable_settings = { anchor: "index" };
 
 /** Everything that runs while someone is signed in: sync, realtime, push, widgets. */
 function SignedInServices() {
@@ -63,6 +67,7 @@ export default function RootLayout() {
 
   useEffect(() => {
     void restoreSession();
+    return watchForSignOut();
   }, []);
   useEffect(() => {
     if (status !== "loading") void SplashScreen.hideAsync().catch(() => {});

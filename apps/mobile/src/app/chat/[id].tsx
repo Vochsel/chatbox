@@ -87,8 +87,16 @@ function computeLayouts(messages: ChatMessage[], conversation: Conversation | un
   return layouts;
 }
 
-export default function Chat() {
+export default function ChatScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  // A different conversation is a different screen: no draft or reply carries over.
+  return <Chat key={id} id={id} />;
+}
+
+/** Rows keep their key when a sending bubble becomes the sent message. */
+const rowKey = (m: ChatMessage) => (m.client_id ? `${m.sender.kind}:${m.sender.id}:${m.client_id}` : m.id);
+
+function Chat({ id }: { id: string }) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const me = useMe();
@@ -113,6 +121,8 @@ export default function Chat() {
     useCallback(() => {
       setViewing(id);
       markRead(id);
+      // Updates may have been missed while this was off screen.
+      if (chat.get().threads[id]?.stale) void loadThread(id).catch(() => {});
       return () => {
         setViewing(null);
         sendTyping(id, "stop");
@@ -250,8 +260,8 @@ export default function Chat() {
           <FlatList
             data={thread.messages}
             inverted
-            keyExtractor={(m) => m.id}
-            keyboardDismissMode="interactive"
+            keyExtractor={rowKey}
+            keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"}
             keyboardShouldPersistTaps="handled"
             renderScrollComponent={(props) => (
               <KeyboardChatScrollView {...props} inverted offset={Math.max(0, insets.bottom - 8)} />

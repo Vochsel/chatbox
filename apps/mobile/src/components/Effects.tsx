@@ -1,5 +1,5 @@
 import type { MessageEffect } from "@chatbox/protocol";
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import Animated, {
   Easing,
@@ -124,10 +124,13 @@ function rand(seed: number) {
 export function ScreenEffect({ effect, text, onDone }: { effect: MessageEffect; text?: string | null; onDone: () => void }) {
   const { width, height } = useWindowDimensions();
   const total = 3200;
+  // The parent re-renders while this plays (typing, new messages): don't restart the timer.
+  const done = useRef(onDone);
+  done.current = onDone;
   useEffect(() => {
-    const id = setTimeout(onDone, total);
+    const id = setTimeout(() => done.current(), total);
     return () => clearTimeout(id);
-  }, [onDone]);
+  }, []);
 
   const particles = useMemo(() => {
     const list: React.ComponentProps<typeof Particle>[] = [];

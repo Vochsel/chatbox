@@ -1,7 +1,7 @@
 import { RealtimeEvent, type RealtimeClientMessage } from "@chatbox/protocol";
 import { AppState, type AppStateStatus } from "react-native";
 import { accessToken } from "./api";
-import { applyEvent, catchUp, chat, loadConversations } from "./chat";
+import { applyEvent, chat, loadConversations, resyncThreads } from "./chat";
 import { WS_URL } from "./config";
 import { session } from "./session";
 import { createStore } from "./store";
@@ -22,6 +22,7 @@ let retryTimer: ReturnType<typeof setTimeout> | null = null;
 let pingTimer: ReturnType<typeof setInterval> | null = null;
 let appState: AppStateStatus = (AppState.currentState ?? "active") as AppStateStatus;
 let running = false;
+let connecting = false;
 let hasConnectedBefore = false;
 
 function sendRaw(message: RealtimeClientMessage): boolean {
@@ -39,10 +40,20 @@ function sendPresence() {
 }
 
 async function connect() {
-  if (!running || socket || appState !== "active") return;
+  if (!running || socket || connecting || appState !== "active") return;
+  connecting = true;
   connection.set({ state: "connecting" });
-  const token = await accessToken();
-  if (!token || !running) return;
+  let token: string | null;
+  try {
+    token = await accessToken();
+  } finally {
+    connecting = false;
+  }
+  if (!running || socket) return;
+  if (!token) {
+    connection.set({ state: "offline" });
+    return scheduleReconnect();
+  }
   const ws = new WebSocket(`${WS_URL}/v1/ws?access_token=${encodeURIComponent(token)}`);
   socket = ws;
 
@@ -84,8 +95,7 @@ function scheduleReconnect() {
 async function resync() {
   try {
     await loadConversations();
-    const viewing = chat.get().viewing;
-    if (viewing) await catchUp(viewing);
+    await resyncThreads();
   } catch {}
 }
 

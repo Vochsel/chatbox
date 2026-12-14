@@ -1,7 +1,8 @@
 import type { OwnedAgent } from "@chatbox/protocol";
 import { router, Stack, useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Avatar } from "../../components/Avatar";
 import { Row, Section } from "../../components/Grouped";
 import { Icon } from "../../components/Icon";
@@ -10,6 +11,7 @@ import { useTheme } from "../../theme";
 
 export default function Agents() {
   const theme = useTheme();
+  const insets = useSafeAreaInsets();
   const [agents, setAgents] = useState<OwnedAgent[] | null>(null);
 
   useFocusEffect(
@@ -22,7 +24,11 @@ export default function Agents() {
   );
 
   return (
-    <ScrollView style={{ backgroundColor: theme.groupedBackground }} contentInsetAdjustmentBehavior="automatic">
+    <ScrollView
+      style={{ backgroundColor: theme.groupedBackground }}
+      contentInsetAdjustmentBehavior="automatic"
+      contentContainerStyle={Platform.OS === "android" ? { paddingBottom: insets.bottom + 8 } : undefined}
+    >
       <Stack.Screen
         options={{
           headerRight: () => (

@@ -2,7 +2,7 @@ import { TAPBACK_EMOJI, TAPBACKS, reactionEmoji } from "@chatbox/protocol";
 import { BlurView } from "expo-blur";
 import * as Clipboard from "expo-clipboard";
 import { useState } from "react";
-import { Modal, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { Modal, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import Animated, { FadeIn, ZoomIn } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { ChatMessage } from "../lib/chat";
@@ -69,13 +69,21 @@ export function MessageMenu({
   const act = (action: MenuAction) => {
     if (action === "copy" && message.text) void Clipboard.setStringAsync(message.text);
     onClose();
-    if (action !== "copy") onAction(message, action);
+    if (action === "copy") return;
+    // iOS can't present a sheet while this menu's modal is still going away.
+    if (action === "report" && Platform.OS === "ios") setTimeout(() => onAction(message, action), 400);
+    else onAction(message, action);
   };
 
   return (
     <Modal visible transparent animationType="none" onRequestClose={onClose} statusBarTranslucent>
       <Animated.View entering={FadeIn.duration(140)} style={StyleSheet.absoluteFill}>
-        <BlurView intensity={35} tint={theme.dark ? "dark" : "light"} style={StyleSheet.absoluteFill}>
+        <BlurView
+          intensity={35}
+          tint={theme.dark ? "dark" : "light"}
+          blurMethod="dimezisBlurViewSdk31Plus"
+          style={StyleSheet.absoluteFill}
+        >
           <Pressable style={[StyleSheet.absoluteFill, { backgroundColor: theme.dark ? "#0006" : "#FFFFFF33" }]} onPress={onClose} />
         </BlurView>
       </Animated.View>

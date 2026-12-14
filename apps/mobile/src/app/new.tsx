@@ -4,7 +4,8 @@ import { router, Stack, useLocalSearchParams } from "expo-router";
 import { parsePhoneNumberFromString } from "libphonenumber-js/min";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { FlatList, Platform, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
-import { KeyboardStickyView } from "react-native-keyboard-controller";
+import { KeyboardAwareScrollView, KeyboardStickyView } from "react-native-keyboard-controller";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Avatar } from "../components/Avatar";
 import { Composer } from "../components/Composer";
 import { Icon } from "../components/Icon";
@@ -27,6 +28,7 @@ function phoneInput(text: string): string | null {
 /** Pick people and agents, then write the first message. With ?add=cnv_… it adds people to a group. */
 export default function NewMessage() {
   const theme = useTheme();
+  const insets = useSafeAreaInsets();
   const me = useMe();
   const { add } = useLocalSearchParams<{ add?: string }>();
   const conversations = chat.use((s) => s.conversations);
@@ -130,8 +132,11 @@ export default function NewMessage() {
     input.current?.focus();
   };
 
-  const start = async (draft: Draft) => {
-    if (!recipients.length) return;
+  const start = async (draft: Draft): Promise<boolean> => {
+    if (!recipients.length) {
+      input.current?.focus();
+      return false;
+    }
     setBusy(true);
     try {
       const conversation = await api.conversations.create({
@@ -141,9 +146,11 @@ export default function NewMessage() {
       upsertConversation(conversation);
       void send(conversation.id, draft);
       router.replace({ pathname: "/chat/[id]", params: { id: conversation.id } });
+      return true;
     } catch (e) {
       alertError("Couldn't start the conversation", e);
       setBusy(false);
+      return false;
     }
   };
 
@@ -208,6 +215,8 @@ export default function NewMessage() {
         data={suggestions}
         keyExtractor={(r) => r.key}
         keyboardShouldPersistTaps="handled"
+        // Rows stay reachable above the keyboard.
+        renderScrollComponent={(props) => <KeyboardAwareScrollView {...props} />}
         renderItem={({ item }) => (
           <Pressable
             onPress={() => choose(item)}
@@ -247,8 +256,8 @@ export default function NewMessage() {
       />
 
       {!add ? (
-        <KeyboardStickyView>
-          <Composer meId={me?.id} onSend={(draft) => void start(draft)} />
+        <KeyboardStickyView offset={{ closed: 0, opened: Math.max(0, insets.bottom - 8) }}>
+          <Composer meId={me?.id} onSend={start} />
         </KeyboardStickyView>
       ) : null}
     </View>

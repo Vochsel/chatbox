@@ -109,12 +109,14 @@ me.post("/push-tokens", async (c) => {
     c.req.raw,
     z.object({ token: z.string().min(10).max(500), platform: z.enum(["ios", "android", "web"]) }),
   );
+  const principal = principalOf(c);
   await run(
     c.env.DB,
-    `INSERT INTO push_tokens (token, user_id, platform, created_at) VALUES (?, ?, ?, ?)
-     ON CONFLICT(token) DO UPDATE SET user_id = excluded.user_id, platform = excluded.platform`,
+    `INSERT INTO push_tokens (token, user_id, session_id, platform, created_at) VALUES (?, ?, ?, ?, ?)
+     ON CONFLICT(token) DO UPDATE SET user_id = excluded.user_id, session_id = excluded.session_id, platform = excluded.platform`,
     input.token,
-    principalOf(c).id,
+    principal.id,
+    principal.kind === "user" ? (principal.sessionId ?? null) : null,
     input.platform,
     now(),
   );

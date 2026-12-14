@@ -66,15 +66,21 @@ export async function unregisterPush(): Promise<void> {
 }
 
 function handleResponse(response: Notifications.NotificationResponse) {
+  // Handle each tap once: a later launch mustn't reopen the same chat.
+  Notifications.clearLastNotificationResponse();
   const data = response.notification.request.content.data as { conversation_id?: string } | undefined;
   const conversationId = data?.conversation_id;
   if (!conversationId) return;
   if (response.actionIdentifier === "reply") {
     const text = response.userText?.trim();
     if (text) void send(conversationId, { text });
+    // Android leaves the notification up after an inline reply.
+    void Notifications.dismissNotificationAsync(response.notification.request.identifier).catch(() => {});
     return;
   }
-  router.navigate({ pathname: "/chat/[id]", params: { id: conversationId } });
+  if (response.actionIdentifier !== Notifications.DEFAULT_ACTION_IDENTIFIER) return;
+  if (chat.get().viewing === conversationId) return;
+  router.push({ pathname: "/chat/[id]", params: { id: conversationId } });
 }
 
 /** Opens the conversation when a notification is tapped, including the one that launched the app. */

@@ -23,7 +23,10 @@ export interface Env {
 }
 
 /** Who is calling: a signed-in person or an agent with an API key. */
-export type Principal = { kind: "user"; id: string } | { kind: "agent"; id: string; ownerId: string };
+export type Principal =
+  /** sessionId: the sign-in session, when the request came with an access token. */
+  | { kind: "user"; id: string; sessionId?: string }
+  | { kind: "agent"; id: string; ownerId: string };
 
 export type AppEnv = {
   Bindings: Env;

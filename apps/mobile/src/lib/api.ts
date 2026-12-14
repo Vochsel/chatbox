@@ -97,10 +97,11 @@ export async function apiFetch(path: string, init: RequestInit & { anonymous?: b
   if (init.anonymous) return send(null);
   let response = await send(await accessToken());
   if (response.status === 401 && session.get().refreshToken) {
+    // Only a refused refresh signs you out (refresh() does that); a server
+    // hiccup or no signal just fails this request.
     const token = await accessToken(true);
     if (token) response = await send(token);
   }
-  if (response.status === 401) await clearSession();
   return response;
 }
 

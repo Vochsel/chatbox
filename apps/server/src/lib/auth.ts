@@ -33,7 +33,7 @@ export async function principalForToken(env: Env, token: string): Promise<Princi
     claims.sid,
     claims.sub,
   );
-  return session ? { kind: "user", id: claims.sub } : null;
+  return session ? { kind: "user", id: claims.sub, sessionId: session.id } : null;
 }
 
 export function bearer(header: string | undefined): string | null {

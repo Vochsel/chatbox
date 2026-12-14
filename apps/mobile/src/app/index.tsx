@@ -2,6 +2,7 @@ import type { Conversation } from "@chatbox/protocol";
 import { router, Stack } from "expo-router";
 import { useCallback, useMemo, useState } from "react";
 import { FlatList, Platform, Pressable, RefreshControl, StyleSheet, Text, TextInput, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ConversationAvatar } from "../components/Avatar";
 import { ConversationRow } from "../components/ConversationRow";
 import { Icon } from "../components/Icon";
@@ -17,6 +18,7 @@ const FOREVER = "9999-12-31T23:59:59.000Z";
 
 export default function Messages() {
   const theme = useTheme();
+  const insets = useSafeAreaInsets();
   const me = useMe();
   const conversations = chat.use((s) => s.conversations);
   const order = chat.use((s) => s.order);
@@ -142,6 +144,8 @@ export default function Messages() {
         data={rest}
         keyExtractor={(c) => c.id}
         contentInsetAdjustmentBehavior="automatic"
+        // iOS insets the list itself; Android edge-to-edge needs room above the navigation bar.
+        contentContainerStyle={Platform.OS === "android" ? { paddingBottom: insets.bottom + 8 } : undefined}
         ListHeaderComponent={header}
         renderItem={({ item }) => (
           <ConversationRow

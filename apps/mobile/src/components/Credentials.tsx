@@ -1,7 +1,7 @@
 import type { AgentCredentials } from "@chatbox/protocol";
 import * as Clipboard from "expo-clipboard";
 import { useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { useTheme } from "../theme";
 import { Section } from "./Grouped";
 import { Icon } from "./Icon";
@@ -45,5 +45,5 @@ export function CredentialsCard({ credentials }: { credentials: AgentCredentials
 const styles = StyleSheet.create({
   secret: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16, paddingVertical: 10 },
   label: { fontSize: 12, marginBottom: 2 },
-  value: { fontSize: 14, fontFamily: "Menlo" },
+  value: { fontSize: 14, fontFamily: Platform.select({ ios: "Menlo", default: "monospace" }) },
 });

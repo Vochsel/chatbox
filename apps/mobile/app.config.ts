@@ -63,7 +63,14 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       },
     ],
     ["expo-notifications", { color: "#0A84FF" }],
-    ["expo-audio", { microphonePermission: "Chatbox uses the microphone to record audio messages." }],
+    [
+      "expo-audio",
+      {
+        microphonePermission: "Chatbox uses the microphone to record audio messages.",
+        // Audio messages play in the app only: no background audio mode or media service.
+        enableBackgroundPlayback: false,
+      },
+    ],
     ["expo-video", { supportsPictureInPicture: true }],
     [
       "expo-image-picker",

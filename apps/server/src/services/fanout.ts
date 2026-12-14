@@ -432,9 +432,11 @@ export async function fanoutConversation(
 ) {
   const env = ctx.env;
   const participants = await activeParticipants(env, conversation.id);
+  // Someone who deleted the conversation doesn't get it back until a new message arrives.
+  const hidden = opts.onlyUser ? new Set<string>() : await usersHiding(env, conversation.id);
   const users = opts.onlyUser
     ? [opts.onlyUser]
-    : participants.filter((p) => p.kind === "user").map((p) => p.participant_id);
+    : participants.filter((p) => p.kind === "user" && !hidden.has(p.participant_id)).map((p) => p.participant_id);
   await Promise.all(
     users.map(async (userId) => {
       const conv = await new Loader(ctx, { kind: "user", id: userId }).conversation(conversation);
@@ -476,4 +478,16 @@ export async function fanoutConversation(
       }
     }),
   );
+}
+
+/** People who deleted this conversation and have had no new message in it since. */
+async function usersHiding(env: Env, conversationId: string): Promise<Set<string>> {
+  const rows = await all<{ participant_id: string }>(
+    env.DB,
+    `SELECT p.participant_id FROM participants p JOIN conversations c ON c.id = p.conversation_id
+      WHERE p.conversation_id = ? AND p.kind = 'user' AND p.left_at IS NULL AND p.hidden_before IS NOT NULL
+        AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.id = c.last_message_id AND m.created_at > p.hidden_before)`,
+    conversationId,
+  );
+  return new Set(rows.map((r) => r.participant_id));
 }

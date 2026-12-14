@@ -86,7 +86,7 @@ auth.post("/refresh", async (c) => {
       const recent = session.rotated_at && Date.now() - Date.parse(session.rotated_at) < REUSE_GRACE_MS;
       if (!recent) {
         // An old token came back long after it was replaced: someone else has a copy. End the session.
-        await run(c.env.DB, "UPDATE sessions SET revoked_at = ? WHERE id = ?", now(), session.id);
+        await endSession(c.env, session.id);
         ctxOf(c).waitUntil(closeSessionSockets(c.env, session.user_id, session.id));
         throw unauthorized();
       }
@@ -120,7 +120,7 @@ auth.post("/logout", async (c) => {
     hash,
   );
   if (session) {
-    await run(c.env.DB, "UPDATE sessions SET revoked_at = ? WHERE id = ?", now(), session.id);
+    await endSession(c.env, session.id);
     ctxOf(c).waitUntil(closeSessionSockets(c.env, session.user_id, session.id));
   }
   return c.json({ ok: true });
@@ -149,4 +149,12 @@ async function createSession(ctx: Ctx, userId: string, deviceName: string | null
     new Date(Date.now() + REFRESH_TTL_MS).toISOString(),
   );
   return { ...tokens, user: await userProfile(ctx, userId), new_user: newUser };
+}
+
+/** Revoke a session and forget the push tokens it registered. */
+async function endSession(env: Env, sessionId: string) {
+  await env.DB.batch([
+    env.DB.prepare("UPDATE sessions SET revoked_at = ? WHERE id = ?").bind(now(), sessionId),
+    env.DB.prepare("DELETE FROM push_tokens WHERE session_id = ?").bind(sessionId),
+  ]);
 }

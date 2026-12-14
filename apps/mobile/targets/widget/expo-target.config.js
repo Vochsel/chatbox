@@ -6,12 +6,12 @@ module.exports = (config) => ({
   deploymentTarget: "17.0",
   icon: "../../assets/images/icon.png",
   colors: {
-    $accent: { color: "#007AFF", darkColor: "#0A84FF" },
-    $widgetBackground: { color: "#FFFFFF", darkColor: "#1C1C1E" },
+    $accent: { light: "#007AFF", dark: "#0A84FF" },
+    $widgetBackground: { light: "#FFFFFF", dark: "#1C1C1E" },
     agentTop: "#7D7AFF",
     agentBottom: "#5E5CE6",
-    personTop: { color: "#A5ABB9", darkColor: "#6C6C70" },
-    personBottom: { color: "#858994", darkColor: "#48484A" },
+    personTop: { light: "#A5ABB9", dark: "#6C6C70" },
+    personBottom: { light: "#858994", dark: "#48484A" },
   },
   // The app writes the widget's data to this shared App Group.
   entitlements: {
