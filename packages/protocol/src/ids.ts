@@ -8,6 +8,7 @@ export const ID_PREFIX = {
   apiKey: "key",
   session: "ses",
   event: "evt",
+  report: "rpt",
 } as const;
 
 export function idKind(id: string): keyof typeof ID_PREFIX | null {

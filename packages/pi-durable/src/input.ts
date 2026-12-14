@@ -1,4 +1,4 @@
-import type { Media, Profile } from "@chatbox/protocol";
+import type { Media, Profile } from "@chatbox/sdk";
 import type { MessageReceivedEvent } from "@chatbox/sdk";
 import type { ImageContent, TextContent, UserMessage } from "@earendil-works/pi-ai";
 

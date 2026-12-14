@@ -11,6 +11,7 @@ import {
 import type { Env } from "../env";
 import { newId, now } from "../lib/ids";
 import { attachmentPreview, type Ctx } from "./media";
+import { isBlocking, usersBlocking } from "./blocks";
 import { sendPush, unreadTotal } from "./push";
 import {
   all,
@@ -34,6 +35,15 @@ export async function publishToUser(env: Env, userId: string, event: RealtimeEve
   } catch (error) {
     console.warn("realtime publish failed", userId, error);
     return { sockets: 0, active: false, viewing: null };
+  }
+}
+
+/** Close a person's open sockets: one session's, or all of them (null). */
+export async function closeSessionSockets(env: Env, userId: string, sessionId: string | null): Promise<void> {
+  try {
+    await env.USER_HUB.get(env.USER_HUB.idFromName(userId)).closeSessions(sessionId);
+  } catch (error) {
+    console.warn("closing sockets failed", userId, error);
   }
 }
 
@@ -123,7 +133,13 @@ export async function fanoutNewMessage(
   const env = ctx.env;
   const participants = await activeParticipants(env, conversation.id);
   const message = await new Loader(ctx, { kind: "user", id: "" }).message(row);
-  const humans = participants.filter((p) => p.kind === "user");
+  const blockers = await usersBlocking(
+    env,
+    participants.filter((p) => p.kind === "user").map((p) => p.participant_id),
+    { kind: row.sender_kind, id: row.sender_id },
+  );
+  // People who blocked the sender don't get the message at all.
+  const humans = participants.filter((p) => p.kind === "user" && !blockers.has(p.participant_id));
   const presence = await publishToUsers(
     env,
     humans.map((p) => p.participant_id),
@@ -131,8 +147,9 @@ export async function fanoutNewMessage(
   );
 
   const tasks: Promise<unknown>[] = [];
-  if (opts.push && !message.streaming) tasks.push(pushNewMessage(ctx, conversation, row, message, participants, presence));
-  tasks.push(webhookNewMessage(ctx, conversation, row, message, participants));
+  if (opts.push && !message.streaming) tasks.push(pushNewMessage(ctx, conversation, row, message, participants, presence, blockers));
+  // A streaming reply reaches agents once it's finished (see fanoutMessageUpdate), not as an empty bubble.
+  if (!message.streaming) tasks.push(webhookNewMessage(ctx, conversation, row, message, participants));
   await Promise.all(tasks);
 }
 
@@ -143,12 +160,14 @@ async function pushNewMessage(
   message: Message,
   participants: ParticipantRow[],
   presence: Map<string, Presence>,
+  blockers: Set<string>,
 ) {
   const env = ctx.env;
   const recipients = participants.filter(
     (p) =>
       p.kind === "user" &&
       !(row.sender_kind === "user" && p.participant_id === row.sender_id) &&
+      !blockers.has(p.participant_id) &&
       !isMuted(p) &&
       presence.get(p.participant_id)?.viewing !== conversation.id,
   );
@@ -242,15 +261,22 @@ export async function fanoutMessageUpdate(
   const env = ctx.env;
   const participants = await activeParticipants(env, conversation.id);
   const message = await new Loader(ctx, { kind: "user", id: "" }).message(row);
+  const people = participants.filter((p) => p.kind === "user");
+  const blockers = await usersBlocking(
+    env,
+    people.map((p) => p.participant_id),
+    { kind: row.sender_kind, id: row.sender_id },
+  );
+  const humans = people.filter((p) => !blockers.has(p.participant_id));
   const presence = await publishToUsers(
     env,
-    participants.filter((p) => p.kind === "user").map((p) => p.participant_id),
+    humans.map((p) => p.participant_id),
     { type: "message.updated", message },
   );
   if (opts.pushAsNew) {
     // A streamed reply just finished: notify and deliver it as if it were new.
     await Promise.all([
-      pushNewMessage(ctx, conversation, row, message, participants, presence),
+      pushNewMessage(ctx, conversation, row, message, participants, presence, blockers),
       webhookNewMessage(ctx, conversation, row, message, participants),
     ]);
     return message;
@@ -293,6 +319,13 @@ export async function fanoutReaction(
   if (author.kind === actor.kind && author.id === actor.id) return message;
 
   if (author.kind === "agent") {
+    const stillIn = await first<{ n: number }>(
+      env.DB,
+      "SELECT 1 AS n FROM participants WHERE conversation_id = ? AND kind = 'agent' AND participant_id = ? AND left_at IS NULL",
+      conversation.id,
+      author.id,
+    );
+    if (!stillIn) return message;
     const agent = (await agentsById(env, [author.id])).get(author.id);
     if (!agent) return message;
     const loader = new Loader(ctx, { kind: "agent", id: agent.id });
@@ -316,6 +349,7 @@ export async function fanoutReaction(
       author.id,
     );
     if (!participant || isMuted(participant)) return message;
+    if (await isBlocking(env, author.id, actor)) return message;
     const loader = new Loader(ctx, { kind: "user", id: author.id });
     const profiles = await loader.profiles([actor]);
     const actorProfile = profiles.get(`${actor.kind}:${actor.id}`);
@@ -349,6 +383,8 @@ export async function fanoutRead(
   // Tell the agent whose message was read.
   const read = await first<MessageRow>(env.DB, "SELECT * FROM messages WHERE id = ?", messageId);
   if (!read || read.sender_kind !== "agent") return;
+  // An agent that has left the conversation hears nothing more from it.
+  if (!participants.some((p) => p.kind === "agent" && p.participant_id === read.sender_id)) return;
   const agent = (await agentsById(env, [read.sender_id])).get(read.sender_id);
   if (!agent) return;
   const loader = new Loader(ctx, { kind: "agent", id: agent.id });
@@ -366,11 +402,13 @@ export async function fanoutRead(
 
 export async function fanoutTyping(env: Env, conversationId: string, actor: ActorRef, state: "start" | "stop") {
   const participants = await activeParticipants(env, conversationId);
+  const people = participants
+    .filter((p) => p.kind === "user" && !(actor.kind === "user" && p.participant_id === actor.id))
+    .map((p) => p.participant_id);
+  const blockers = await usersBlocking(env, people, actor);
   await publishToUsers(
     env,
-    participants
-      .filter((p) => p.kind === "user" && !(actor.kind === "user" && p.participant_id === actor.id))
-      .map((p) => p.participant_id),
+    people.filter((id) => !blockers.has(id)),
     { type: "typing", conversation_id: conversationId, actor, state },
   );
 }

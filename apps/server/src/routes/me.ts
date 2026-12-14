@@ -1,5 +1,7 @@
 import {
+  ActorRef,
   CreateAgentInput,
+  idKind,
   UpdateAgentInput,
   type AgentCredentials,
   type OwnedAgent,
@@ -16,6 +18,8 @@ import { newId, now } from "../lib/ids";
 import { tryNormalizePhone } from "../lib/phone";
 import { mediaOwnedBy, type Ctx } from "../services/media";
 import { assertUserPrincipal } from "../services/messages";
+import { closeSessionSockets } from "../services/fanout";
+import { block, blockedProfiles, unblock } from "../services/safety";
 import { all, first, IN_LIST, list, run, type AgentRow, type UserRow } from "../services/rows";
 import { agentProfile, Loader } from "../services/serialize";
 
@@ -38,6 +42,24 @@ export async function userProfile(ctx: Ctx, userId: string): Promise<User> {
 }
 
 me.get("/", async (c) => c.json(await userProfile(ctxOf(c), principalOf(c).id)));
+
+// Blocking: the blocked side isn't told; you stop seeing their messages and typing,
+// get no notifications from them, and your direct chat with them leaves your list.
+me.get("/blocks", async (c) => c.json({ blocked: await blockedProfiles(ctxOf(c), principalOf(c).id) }));
+
+me.post("/blocks", async (c) => {
+  const ref = await parseBody(c.req.raw, ActorRef);
+  await block(c.env, principalOf(c).id, ref);
+  return c.json({ blocked: await blockedProfiles(ctxOf(c), principalOf(c).id) }, 201);
+});
+
+me.delete("/blocks/:id", async (c) => {
+  const id = c.req.param("id");
+  const kind = idKind(id);
+  if (kind !== "user" && kind !== "agent") throw notFound("That person");
+  await unblock(c.env, principalOf(c).id, { kind, id });
+  return c.json({ blocked: await blockedProfiles(ctxOf(c), principalOf(c).id) });
+});
 
 me.patch("/", async (c) => {
   const principal = principalOf(c);
@@ -78,6 +100,7 @@ me.delete("/", async (c) => {
     ).bind(at, list(agents.map((a) => a.id))),
     c.env.DB.prepare("DELETE FROM users WHERE id = ?").bind(userId),
   ]);
+  ctxOf(c).waitUntil(closeSessionSockets(c.env, userId, null));
   return c.json({ ok: true });
 });
 

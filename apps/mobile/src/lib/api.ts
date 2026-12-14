@@ -1,4 +1,5 @@
 import type {
+  ActorRef,
   Agent,
   AgentCredentials,
   AgentTrigger,
@@ -11,6 +12,9 @@ import type {
   OtpStartResult,
   OwnedAgent,
   ParticipantInput,
+  Profile,
+  Report,
+  ReportInput,
   SendMessageInput,
   Session,
   UpdateAgentInput,
@@ -140,6 +144,12 @@ export const api = {
     addPushToken: (token: string, platform: "ios" | "android" | "web") =>
       request<Ok>("POST", "/v1/me/push-tokens", { body: { token, platform } }),
     removePushToken: (token: string) => request<Ok>("DELETE", `/v1/me/push-tokens/${encodeURIComponent(token)}`),
+    blocks: () => request<{ blocked: Profile[] }>("GET", "/v1/me/blocks"),
+    block: (ref: ActorRef) => request<{ blocked: Profile[] }>("POST", "/v1/me/blocks", { body: ref }),
+    unblock: (id: string) => request<{ blocked: Profile[] }>("DELETE", `/v1/me/blocks/${id}`),
+  },
+  reports: {
+    create: (input: ReportInput) => request<Report>("POST", "/v1/reports", { body: input }),
   },
   contacts: {
     match: (phones: string[]) =>

@@ -111,6 +111,12 @@ secrets. (WorkOS AuthKit has no phone-number sign-in, so Chatbox runs its own
 short-lived codes and session tokens.) Push notifications go through Expo's
 push service; set `EXPO_ACCESS_TOKEN` if your Expo project requires it.
 
+People can block and report anyone (the App Store requires it for apps where
+people message each other). Set `REPORTS_WEBHOOK_URL` in `wrangler.jsonc` to a
+Slack or Discord incoming webhook to see reports as they come in; they are also
+kept in the `reports` table. Before submitting the app, publish terms of use
+that forbid abuse and set the app's `EXPO_PUBLIC_TERMS_URL`.
+
 ## Test
 
 ```bash

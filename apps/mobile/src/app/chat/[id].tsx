@@ -1,7 +1,7 @@
 import type { Agent, Conversation, MessageEffect } from "@chatbox/protocol";
 import { router, Stack, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, Alert, FlatList, Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, FlatList, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { KeyboardChatScrollView, KeyboardStickyView } from "react-native-keyboard-controller";
 import { useSharedValue, withSpring } from "react-native-reanimated";
@@ -36,6 +36,8 @@ import { conversationTitle, firstName, formatPhone, formatTime, others, profileF
 import { resetTyping, sendTyping } from "../../lib/realtime";
 import { useMe } from "../../lib/session";
 import { useTheme } from "../../theme";
+import { actionSheet, alertError } from "../../lib/dialogs";
+import { startReport } from "../../lib/safety";
 
 const HOUR = 60 * 60_000;
 const RUN_GAP = 5 * 60_000;
@@ -146,16 +148,27 @@ export default function Chat() {
   const onAction = (message: ChatMessage, action: MenuAction) => {
     if (action === "reply") setReplyTo(message);
     if (action === "edit") setEditing(message);
-    if (action === "unsend") void unsend(message).catch((e) => Alert.alert("Couldn't unsend", e.message));
+    if (action === "unsend") void unsend(message).catch((e) => alertError("Couldn't unsend", e));
+    if (action === "report") {
+      startReport({
+        conversationId: id,
+        messageId: message.id,
+        subject: message.sender,
+        name: firstName(profileFor(conversation, message.sender)),
+        onBlocked: conversation?.type === "direct" ? () => router.dismissTo("/") : undefined,
+      });
+    }
   };
 
   const onRetry = (message: ChatMessage) => {
-    if (Platform.OS === "web") return void retry(message);
-    Alert.alert("Not Delivered", message.local?.error ?? "This message wasn't sent.", [
-      { text: "Cancel", style: "cancel" },
-      { text: "Delete", style: "destructive", onPress: () => discard(message) },
-      { text: "Try Again", onPress: () => void retry(message) },
-    ]);
+    actionSheet({
+      title: "Not Delivered",
+      message: message.local?.error ?? "This message wasn't sent.",
+      options: [
+        { label: "Try Again", onPress: () => void retry(message) },
+        { label: "Delete Message", style: "destructive", onPress: () => discard(message) },
+      ],
+    });
   };
 
   const pan = Gesture.Pan()
@@ -282,7 +295,7 @@ export default function Chat() {
           onCancelEdit={() => setEditing(null)}
           onTyping={(state) => sendTyping(id, state)}
           onSend={(draft) => void send(id, draft)}
-          onEdit={(message, text) => void edit(message, text).catch((e) => Alert.alert("Couldn't edit", e.message))}
+          onEdit={(message, text) => void edit(message, text).catch((e) => alertError("Couldn't edit", e))}
         />
       </KeyboardStickyView>
 

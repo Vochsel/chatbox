@@ -1,4 +1,4 @@
-import { describeReaction, type Profile } from "@chatbox/protocol";
+import { describeReaction, type Profile } from "@chatbox/sdk";
 import type { MessageReceivedEvent, ReactionEvent } from "@chatbox/sdk";
 import type { MessageContent, MessagePart } from "eve/channels";
 import type { SessionAuthContext } from "eve/context";

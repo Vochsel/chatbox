@@ -47,6 +47,8 @@ export type UploadBody = Blob | ArrayBuffer | Uint8Array | ReadableStream<Uint8A
 export interface ListMessagesOptions {
   /** A message id: read messages older than it. */
   before?: string;
+  /** A message id: read messages newer than it (follow `next_after` to keep going). */
+  after?: string;
   limit?: number;
 }
 
@@ -121,9 +123,8 @@ export class Chatbox {
       this.request("POST", `/v1/conversations/${enc(conversationId)}/messages`, { body: input }),
     edit: (id: string, input: EditMessageInput): Promise<Message> =>
       this.request("PATCH", `/v1/messages/${enc(id)}`, { body: input }),
-    unsend: async (id: string): Promise<void> => {
-      await this.request("DELETE", `/v1/messages/${enc(id)}`);
-    },
+    /** Take a message back. It stays in the conversation as "unsent". */
+    unsend: (id: string): Promise<Message> => this.request("DELETE", `/v1/messages/${enc(id)}`),
     /** A tapback (`love`, `like`, `dislike`, `laugh`, `emphasize`, `question`) or any emoji. */
     react: async (id: string, type: string): Promise<void> => {
       await this.request("POST", `/v1/messages/${enc(id)}/reactions`, { body: { type } });
@@ -134,7 +135,7 @@ export class Chatbox {
     /** Newest first. */
     list: (conversationId: string, options: ListMessagesOptions = {}): Promise<MessagePage> =>
       this.request("GET", `/v1/conversations/${enc(conversationId)}/messages`, {
-        query: { before: options.before, limit: options.limit },
+        query: { before: options.before, after: options.after, limit: options.limit },
       }),
   };
 
@@ -182,7 +183,8 @@ export class Chatbox {
   readonly media = {
     upload: (body: UploadBody, options: UploadOptions): Promise<Media> => {
       const headers: Record<string, string> = { "content-type": options.contentType };
-      if (options.filename) headers["x-filename"] = options.filename;
+      // Headers are ASCII: the server decodes this.
+      if (options.filename) headers["x-filename"] = encodeURIComponent(options.filename);
       if (options.width != null) headers["x-width"] = String(Math.round(options.width));
       if (options.height != null) headers["x-height"] = String(Math.round(options.height));
       if (options.durationMs != null) headers["x-duration-ms"] = String(Math.round(options.durationMs));
@@ -295,7 +297,10 @@ export class MessageStream {
     this.#schedule();
   }
 
-  /** Send the final text and mark the message done. */
+  /**
+   * Send the final text and mark the message done. With nothing to say, the
+   * empty bubble is unsent instead. If the request fails you can call it again.
+   */
   async done(finalText?: string): Promise<Message> {
     this.#ensureOpen();
     this.#closed = true;
@@ -303,8 +308,15 @@ export class MessageStream {
     clearTimeout(this.#timer);
     this.#timer = undefined;
     await this.#chain;
+    try {
+      this.message = this.#text.trim()
+        ? await this.client.messages.edit(this.message.id, { text: this.#text, done: true })
+        : await this.client.messages.unsend(this.message.id);
+    } catch (error) {
+      this.#closed = false;
+      throw error;
+    }
     this.#sent = this.#text;
-    this.message = await this.client.messages.edit(this.message.id, { text: this.#text, done: true });
     return this.message;
   }
 

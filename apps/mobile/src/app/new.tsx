@@ -3,16 +3,17 @@ import * as Contacts from "expo-contacts/legacy";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { parsePhoneNumberFromString } from "libphonenumber-js/min";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Alert, FlatList, Platform, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { FlatList, Platform, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { KeyboardStickyView } from "react-native-keyboard-controller";
 import { Avatar } from "../components/Avatar";
 import { Composer } from "../components/Composer";
 import { Icon } from "../components/Icon";
-import { api, ApiError } from "../lib/api";
+import { api } from "../lib/api";
 import { chat, send, upsertConversation, type Draft } from "../lib/chat";
 import { displayName, formatPhone } from "../lib/format";
 import { useMe } from "../lib/session";
 import { useTheme } from "../theme";
+import { alertError } from "../lib/dialogs";
 
 type Recipient = { key: string; label: string; input: ParticipantInput; profile?: Profile; detail?: string };
 
@@ -141,7 +142,7 @@ export default function NewMessage() {
       void send(conversation.id, draft);
       router.replace({ pathname: "/chat/[id]", params: { id: conversation.id } });
     } catch (e) {
-      Alert.alert("Couldn't start the conversation", e instanceof ApiError ? e.message : String(e));
+      alertError("Couldn't start the conversation", e);
       setBusy(false);
     }
   };
@@ -153,7 +154,7 @@ export default function NewMessage() {
       upsertConversation(await api.conversations.addParticipants(add, recipients.map((r) => r.input)));
       router.back();
     } catch (e) {
-      Alert.alert("Couldn't add them", e instanceof ApiError ? e.message : String(e));
+      alertError("Couldn't add them", e);
       setBusy(false);
     }
   };

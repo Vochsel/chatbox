@@ -8,12 +8,25 @@
   "exports": {
     ".": "./src/index.ts"
   },
+  "publishConfig": {
+    "main": "./dist/index.mjs",
+    "types": "./dist/index.d.mts",
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.mts",
+        "import": "./dist/index.mjs"
+      }
+    }
+  },
+  "files": [
+    "dist"
+  ],
   "scripts": {
+    "build": "tsdown",
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run"
   },
   "dependencies": {
-    "@chatbox/protocol": "workspace:*",
     "@chatbox/sdk": "workspace:*"
   },
   "peerDependencies": {
@@ -25,6 +38,7 @@
     "typescript": "^6.0.3",
     "vitest": "^4.1.0",
     "zod": "^4.6.7",
-    "@types/node": "^22.0.0"
+    "@types/node": "^22.0.0",
+    "tsdown": "^0.23.10"
   }
 }

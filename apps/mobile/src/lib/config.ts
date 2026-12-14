@@ -27,3 +27,12 @@ export const EAS_PROJECT_ID: string | undefined =
 export const EDIT_WINDOW_MS = 15 * 60_000;
 export const MAX_EDITS = 5;
 export const UNSEND_WINDOW_MS = 2 * 60_000;
+
+/**
+ * Links the App Store and Play Store expect an app with messaging to show.
+ * Leave them unset and the rows are hidden.
+ */
+const extra = (Constants.expoConfig?.extra ?? {}) as Record<string, string | undefined>;
+export const SUPPORT_URL = process.env.EXPO_PUBLIC_SUPPORT_URL ?? extra.supportUrl;
+export const TERMS_URL = process.env.EXPO_PUBLIC_TERMS_URL ?? extra.termsUrl;
+export const PRIVACY_URL = process.env.EXPO_PUBLIC_PRIVACY_URL ?? extra.privacyUrl;

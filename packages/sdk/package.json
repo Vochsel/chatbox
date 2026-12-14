@@ -27,10 +27,10 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@chatbox/protocol": "workspace:*",
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@chatbox/protocol": "workspace:*",
     "tsdown": "^0.23.10",
     "typescript": "^6.0.3",
     "vitest": "^4.1.0"

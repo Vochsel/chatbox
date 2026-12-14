@@ -14,6 +14,10 @@ It works like eve's built-in Linq (iMessage) channel:
 
 ## Set up
 
+```sh
+npm install @chatbox/eve
+```
+
 1. In the Chatbox app: **Settings → Agents → New Agent**. Copy the API key and webhook secret.
 2. Add the channel to your agent:
 

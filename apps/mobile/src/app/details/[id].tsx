@@ -3,16 +3,18 @@ import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
-import { Alert, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { Avatar, ConversationAvatar } from "../../components/Avatar";
 import { Row, Section } from "../../components/Grouped";
 import { Icon } from "../../components/Icon";
-import { api, ApiError } from "../../lib/api";
+import { api } from "../../lib/api";
 import { removeConversation, upsertConversation, useConversation, useThread } from "../../lib/chat";
-import { conversationTitle, displayName, formatPhone, others } from "../../lib/format";
+import { conversationTitle, displayName, firstName, formatPhone, others } from "../../lib/format";
 import { useMe } from "../../lib/session";
 import { fromPickerAsset, uploadFile } from "../../lib/upload";
 import { useTheme } from "../../theme";
+import { actionSheet, alertError, confirm } from "../../lib/dialogs";
+import { confirmBlock, safety, startReport, unblock, useIsBlocked } from "../../lib/safety";
 
 const FOREVER = "9999-12-31T23:59:59.000Z";
 const TRIGGERS: { value: AgentTrigger; label: string }[] = [
@@ -21,16 +23,6 @@ const TRIGGERS: { value: AgentTrigger; label: string }[] = [
   { value: "none", label: "Off" },
 ];
 
-function confirm(title: string, message: string, action: string, run: () => void) {
-  if (Platform.OS === "web") {
-    if (globalThis.confirm?.(`${title}\n\n${message}`)) run();
-    return;
-  }
-  Alert.alert(title, message, [
-    { text: "Cancel", style: "cancel" },
-    { text: action, style: "destructive", onPress: run },
-  ]);
-}
 
 function Segmented({ value, onChange }: { value: AgentTrigger; onChange: (v: AgentTrigger) => void }) {
   const theme = useTheme();
@@ -56,6 +48,9 @@ export default function Details() {
   const conversation = useConversation(id);
   const thread = useThread(id);
   const [name, setName] = useState<string | null>(null);
+  const directOther = conversation?.type === "direct" ? others(conversation, me?.id)[0] : undefined;
+  const directBlocked = useIsBlocked(directOther);
+  const blocked = safety.use((s) => s.blocked);
 
   if (!conversation) return <View style={{ flex: 1, backgroundColor: theme.groupedBackground }} />;
 
@@ -64,7 +59,7 @@ export default function Details() {
   const muted = !!conversation.settings.muted_until && conversation.settings.muted_until > new Date().toISOString();
   const hasAgents = rest.some((p) => p.kind === "agent");
   const photos = thread.messages.flatMap((m) => m.attachments.filter((a) => a.kind === "image")).slice(0, 12);
-  const fail = (e: unknown) => Alert.alert("Something went wrong", e instanceof ApiError ? e.message : String(e));
+  const fail = (e: unknown) => alertError("Something went wrong", e);
 
   const update = async (patch: Parameters<typeof api.conversations.update>[1]) => {
     try {
@@ -129,6 +124,39 @@ export default function Details() {
     );
 
   const single = !isGroup && rest[0] ? rest[0].profile : null;
+  const isBlocked = (p: Participant) => blocked.some((b) => b.kind === p.kind && b.id === p.id);
+  const goHome = () => router.dismissTo("/");
+
+  const report = (p: Participant, onBlocked?: () => void) =>
+    startReport({ conversationId: id, subject: { kind: p.kind, id: p.id }, name: firstName(p.profile), onBlocked });
+  const toggleBlock = (p: Participant, onBlocked?: () => void) =>
+    isBlocked(p)
+      ? void unblock({ kind: p.kind, id: p.id }).catch(fail)
+      : confirmBlock({ kind: p.kind, id: p.id }, firstName(p.profile), onBlocked);
+
+  /** Tap a member: message them on their own, block, report or remove them. */
+  const memberActions = (p: Participant) => {
+    const who = firstName(p.profile);
+    actionSheet({
+      title: displayName(p.profile),
+      options: [
+        {
+          label: `Message ${who}`,
+          onPress: () =>
+            void api.conversations
+              .create({ participants: [p.kind === "user" ? { user_id: p.id } : { agent_id: p.id }] })
+              .then((c) => {
+                upsertConversation(c);
+                router.push({ pathname: "/chat/[id]", params: { id: c.id } });
+              })
+              .catch(fail),
+        },
+        { label: isBlocked(p) ? `Unblock ${who}` : `Block ${who}`, style: isBlocked(p) ? "default" : "destructive", onPress: () => toggleBlock(p) },
+        { label: `Report ${who}`, style: "destructive", onPress: () => report(p) },
+        { label: "Remove from Conversation", style: "destructive", onPress: () => removeMember(p) },
+      ],
+    });
+  };
 
   return (
     <ScrollView style={{ backgroundColor: theme.groupedBackground }} contentContainerStyle={styles.content}>
@@ -181,7 +209,13 @@ export default function Details() {
             const isMe = p.kind === "user" && p.id === me?.id;
             const agent = p.profile.kind === "agent" ? p.profile : null;
             return (
-              <View key={`${p.kind}:${p.id}`} style={styles.member}>
+              <Pressable
+                key={`${p.kind}:${p.id}`}
+                style={({ pressed }) => [styles.member, pressed && !isMe && { backgroundColor: theme.cellPressed }]}
+                onPress={isMe ? undefined : () => memberActions(p)}
+                accessibilityRole={isMe ? undefined : "button"}
+                accessibilityHint={isMe ? undefined : "Message, block, report or remove"}
+              >
                 <Avatar profile={p.profile} size={36} />
                 <View style={styles.memberText}>
                   <Text style={[styles.memberName, { color: theme.label }]} numberOfLines={1}>
@@ -195,12 +229,9 @@ export default function Details() {
                     <Segmented value={p.trigger ?? agent.group_trigger} onChange={(v) => void setTrigger(p, v)} />
                   ) : null}
                 </View>
-                {!isMe ? (
-                  <Pressable onPress={() => removeMember(p)} hitSlop={8} accessibilityLabel={`Remove ${displayName(p.profile)}`}>
-                    <Icon name="minusCircle" size={22} color={theme.destructive} />
-                  </Pressable>
-                ) : null}
-              </View>
+                {isBlocked(p) ? <Text style={[styles.memberDetail, { color: theme.secondaryLabel }]}>Blocked</Text> : null}
+                {!isMe ? <Icon name="more" size={20} color={theme.tertiaryLabel} /> : null}
+              </Pressable>
             );
           })}
           <Row
@@ -272,6 +303,24 @@ export default function Details() {
         {isGroup ? <Row label="Leave this Conversation" destructive onPress={leave} /> : null}
         <Row label="Delete Conversation" destructive onPress={remove} />
       </Section>
+
+      {!isGroup && rest[0] ? (
+        <Section
+          footer={
+            directBlocked
+              ? `You won't see messages from ${firstName(rest[0].profile)} or get notifications from them.`
+              : undefined
+          }
+        >
+          <Row
+            label={`${directBlocked ? "Unblock" : "Block"} ${firstName(rest[0].profile)}`}
+            destructive={!directBlocked}
+            accent={directBlocked}
+            onPress={() => toggleBlock(rest[0]!, goHome)}
+          />
+          <Row label={`Report ${firstName(rest[0].profile)}`} destructive onPress={() => report(rest[0]!, goHome)} />
+        </Section>
+      ) : null}
     </ScrollView>
   );
 }

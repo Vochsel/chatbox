@@ -1,6 +1,7 @@
 import { AsYouType, getCountryCallingCode, type CountryCode } from "libphonenumber-js/min";
 import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
+import * as WebBrowser from "expo-web-browser";
 import { useMemo, useState } from "react";
 import { Platform, StyleSheet, Text, TextInput, View } from "react-native";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
@@ -8,7 +9,10 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Button } from "../components/Button";
 import { Icon } from "../components/Icon";
 import { api, ApiError } from "../lib/api";
+import { PRIVACY_URL, TERMS_URL } from "../lib/config";
 import { useTheme } from "../theme";
+
+const open = (url: string) => void WebBrowser.openBrowserAsync(url).catch(() => {});
 
 function deviceCountry(): CountryCode {
   try {
@@ -84,6 +88,19 @@ export default function SignIn() {
       <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 16) }]}>
         <Text style={[styles.fine, { color: theme.secondaryLabel }]}>
           We'll text you a code to confirm your number. Message and data rates may apply.
+          {TERMS_URL || PRIVACY_URL ? " By continuing, you agree to the " : null}
+          {TERMS_URL ? (
+            <Text style={{ color: theme.accent }} onPress={() => open(TERMS_URL!)} accessibilityRole="link">
+              Terms
+            </Text>
+          ) : null}
+          {TERMS_URL && PRIVACY_URL ? " and " : null}
+          {PRIVACY_URL ? (
+            <Text style={{ color: theme.accent }} onPress={() => open(PRIVACY_URL!)} accessibilityRole="link">
+              Privacy Policy
+            </Text>
+          ) : null}
+          {TERMS_URL || PRIVACY_URL ? ", and that abusive messages aren't allowed." : null}
         </Text>
         <Button title="Continue" onPress={() => void submit()} disabled={!valid} loading={busy} />
       </View>

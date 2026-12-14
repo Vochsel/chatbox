@@ -13,7 +13,7 @@ import { MessageBody, type MeasuredMessage } from "./MessageItem";
 
 const MORE_EMOJI = ["🔥", "🎉", "🙏", "👀", "💯", "😢", "😮", "🤔", "✅", "🙌", "😍", "🤝", "👏", "💀", "🫡", "🚀"];
 
-export type MenuAction = "reply" | "copy" | "edit" | "unsend";
+export type MenuAction = "reply" | "copy" | "edit" | "unsend" | "report";
 
 /** Long-press a message: tapbacks above it, actions below, everything else blurred. */
 export function MessageMenu({
@@ -50,6 +50,7 @@ export function MessageMenu({
   if (message.text) actions.push({ action: "copy", label: "Copy", icon: "copy" });
   if (mine && message.text && age < EDIT_WINDOW_MS) actions.push({ action: "edit", label: "Edit", icon: "edit" });
   if (mine && age < UNSEND_WINDOW_MS) actions.push({ action: "unsend", label: "Undo Send", icon: "undo" });
+  if (!mine && !message.local) actions.push({ action: "report", label: "Report", icon: "warning", destructive: true });
 
   const barHeight = more ? 170 : 52;
   const menuHeight = actions.length * 46;

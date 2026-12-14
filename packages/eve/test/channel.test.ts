@@ -1,4 +1,4 @@
-import { SIGNATURE_HEADER } from "@chatbox/protocol";
+import { SIGNATURE_HEADER } from "@chatbox/sdk";
 import { signWebhook } from "@chatbox/sdk";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { chatboxChannel } from "../src/index";

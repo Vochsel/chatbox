@@ -13,7 +13,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 import type { AppEnv } from "../env";
 import { ctxOf, principalOf } from "../lib/context";
-import { badRequest, forbidden, parseBody } from "../lib/http";
+import { badRequest, forbidden, notFound, parseBody } from "../lib/http";
 import { now } from "../lib/ids";
 import {
   accessConversation,
@@ -34,10 +34,15 @@ import { Loader } from "../services/serialize";
 
 export const conversations = new Hono<AppEnv>();
 
+/** `?limit=` as a number in range; anything else gets the default. */
+function limitParam(value: string | undefined, fallback: number, max: number): number {
+  const n = Number(value);
+  return Number.isInteger(n) && n > 0 ? Math.min(n, max) : fallback;
+}
+
 conversations.get("/", async (c) => {
   const principal = principalOf(c);
-  const limit = Number(c.req.query("limit") ?? 200);
-  const rows = await listConversationRows(c.env, principal, Math.min(Math.max(limit, 1), 500));
+  const rows = await listConversationRows(c.env, principal, limitParam(c.req.query("limit"), 200, 500));
   return c.json({ conversations: await new Loader(ctxOf(c), principal).conversations(rows) });
 });
 
@@ -72,6 +77,10 @@ conversations.patch("/:id", async (c) => {
     throw badRequest("Only groups have a name and photo.");
   }
   if (input.photo_media_id) await mediaOwnedBy(c.env, input.photo_media_id, principal);
+  // The loop guard is for people to set: an agent could otherwise switch it off.
+  if (input.max_agent_streak !== undefined && principal.kind === "agent") {
+    throw forbidden("Only people can change the agent reply limit.");
+  }
   await run(
     c.env.DB,
     `UPDATE conversations SET
@@ -154,7 +163,8 @@ conversations.delete("/:id/participants/:kind/:pid", async (c) => {
   const ctx = ctxOf(c);
   const principal = principalOf(c);
   const { conversation } = await accessConversation(c.env, principal, c.req.param("id"));
-  const kind = z.enum(["user", "agent"]).parse(c.req.param("kind"));
+  const kind = c.req.param("kind");
+  if (kind !== "user" && kind !== "agent") throw notFound("That member");
   const target: ActorRef = { kind, id: c.req.param("pid") };
   const self = target.kind === principal.kind && target.id === principal.id;
   if (principal.kind === "agent" && !self) throw forbidden("Agents can only remove themselves.");
@@ -195,7 +205,7 @@ conversations.get("/:id/messages", async (c) => {
     await listMessages(ctxOf(c), principalOf(c), c.req.param("id"), {
       before: c.req.query("before"),
       after: c.req.query("after"),
-      limit: Number(c.req.query("limit") ?? 50),
+      limit: limitParam(c.req.query("limit"), 50, 200),
     }),
   );
 });

@@ -1,6 +1,7 @@
 import type {
   Conversation,
   Message,
+  MessagePage,
   OwnedAgent,
   RealtimeEvent,
   Session,
@@ -150,9 +151,12 @@ describe("Chatbox API", () => {
     expect(me.name).toBe("Alice");
     const refreshed = await api<Session>(null, "POST", "/v1/auth/refresh", { refresh_token: alice.session.refresh_token });
     expect(refreshed.refresh_token).not.toBe(alice.session.refresh_token);
-    // The old refresh token is rotated out.
+    // Sent again straight away (a retry after a lost response), the old token still works...
+    const retried = await api<Session>(null, "POST", "/v1/auth/refresh", { refresh_token: alice.session.refresh_token });
+    expect(retried.refresh_token).not.toBe(refreshed.refresh_token);
+    // ...but once it's two rotations old it's refused.
     expect(await status(api(null, "POST", "/v1/auth/refresh", { refresh_token: alice.session.refresh_token }))).toBe(401);
-    alice.token = refreshed.access_token;
+    alice.token = retried.access_token;
   });
 
   it("rejects a wrong code and accepts fixed test numbers", async () => {
@@ -341,10 +345,22 @@ describe("Chatbox API", () => {
     const partial = await fetch(message.attachments[0]!.url, { headers: { range: "bytes=100-199" } });
     expect(partial.status).toBe(206);
     expect((await partial.arrayBuffer()).byteLength).toBe(100);
+    const tail = await fetch(message.attachments[0]!.url, { headers: { range: "bytes=-96" } });
+    expect(tail.status).toBe(206);
+    expect(tail.headers.get("content-range")).toBe("bytes 4000-4095/4096");
+    expect(new Uint8Array(await tail.arrayBuffer())).toEqual(bytes.slice(4000));
     expect((await fetch(message.attachments[0]!.url.replace(/sig=\w/, "sig=0"))).status).toBe(403);
-    // Someone else's upload can't be attached.
+    // Only people in the conversation can look a file up.
+    expect(await status(api(alice, "GET", `/v1/media/${media.id}`))).toBe(200);
+    expect(await status(api(bob, "GET", `/v1/media/${media.id}`))).toBe(404);
+    // A file you can see can be forwarded; a stranger's upload can't be attached.
+    const forwarded = await api<Message>(alice, "POST", `/v1/conversations/${conversation.id}/messages`, {
+      attachments: [{ media_id: media.id }],
+    });
+    expect(forwarded.attachments[0]?.id).toBe(media.id);
+    const elsewhere = await api<Conversation>(bob, "POST", "/v1/conversations", { participants: [{ phone: alice.phone }] });
     expect(
-      await status(api(alice, "POST", `/v1/conversations/${conversation.id}/messages`, { attachments: [{ media_id: media.id }] })),
+      await status(api(bob, "POST", `/v1/conversations/${elsewhere.id}/messages`, { attachments: [{ media_id: media.id }] })),
     ).toBe(403);
   });
 
@@ -399,10 +415,37 @@ describe("Chatbox API", () => {
     const emoji = await api<Message>(bob, "POST", `/v1/messages/${message.id}/reactions`, { type: "🎉" });
     expect(emoji.reactions.map((r) => r.emoji ?? r.type).sort()).toEqual(["laugh", "🎉"].sort());
     await api(bob, "DELETE", `/v1/messages/${message.id}/reactions/${encodeURIComponent("🎉")}`);
+    const toned = await api<Message>(bob, "POST", `/v1/messages/${message.id}/reactions`, { type: "👍🏽" });
+    expect(toned.reactions.some((r) => r.emoji === "👍🏽")).toBe(true);
+    for (const type of ["%", "ok", "🎉🎉"]) {
+      expect(await status(api(bob, "POST", `/v1/messages/${message.id}/reactions`, { type }))).toBe(400);
+    }
 
     const unsent = await api<Message>(alice, "DELETE", `/v1/messages/${message.id}`);
     expect(unsent).toMatchObject({ text: null, reactions: [] });
     expect(unsent.unsent_at).not.toBeNull();
+  });
+
+  it("keeps metadata to its sender and pages forward with next_after", async () => {
+    const conversation = await api<Conversation>(alice, "POST", "/v1/conversations", { participants: [{ phone: bob.phone }] });
+    const path = `/v1/conversations/${conversation.id}/messages`;
+    const first = await api<Message>(alice, "POST", path, { text: "one", metadata: { secret: 1 } });
+    expect(first.metadata).toEqual({ secret: 1 });
+    await api(alice, "POST", path, { text: "two" });
+    await api(alice, "POST", path, { text: "three" });
+
+    const mine = await api<MessagePage>(alice, "GET", `${path}?limit=50`);
+    expect(mine.messages.find((m) => m.id === first.id)?.metadata).toEqual({ secret: 1 });
+    const theirs = await api<MessagePage>(bob, "GET", `${path}?limit=50`);
+    expect(theirs.messages.find((m) => m.id === first.id)?.metadata).toBeNull();
+
+    const page = await api<MessagePage>(bob, "GET", `${path}?after=${first.id}&limit=1`);
+    expect(page.messages.map((m) => m.text)).toEqual(["two"]);
+    const rest = await api<MessagePage>(bob, "GET", `${path}?after=${page.next_after}&limit=1`);
+    expect(rest.messages.map((m) => m.text)).toEqual(["three"]);
+    expect(rest.next_after).toBeNull();
+    // A message needs something in it.
+    expect(await status(api(echo, "POST", "/v1/messages", { to: alice.phone }))).toBe(400);
   });
 
   it("only lets an agent reach people who have talked to it", async () => {
@@ -411,6 +454,21 @@ describe("Chatbox API", () => {
     expect(sent.text).toBe("reminder: stand-up");
     const stranger = freshPhone();
     expect(await status(api(echo, "POST", "/v1/messages", { to: stranger, text: "spam" }))).toBe(403);
+
+    // Being in a group together isn't enough: Gina has to have written there.
+    const gina = await signIn("Gina");
+    const group = await api<Conversation>(alice, "POST", "/v1/conversations", {
+      participants: [{ phone: gina.phone }, { handle: echo.agent.handle }],
+    });
+    expect(await status(api(echo, "POST", "/v1/messages", { to: gina.phone, text: "hi" }))).toBe(403);
+    await api(gina, "POST", `/v1/conversations/${group.id}/messages`, { text: "hello all" });
+    expect(await status(api(echo, "POST", "/v1/messages", { to: gina.phone, text: "hi gina" }))).toBe(200);
+
+    // Once removed from the group, it can't start new conversations with her.
+    await api(alice, "DELETE", `/v1/conversations/${group.id}/participants/agent/${echo.agent.id}`);
+    expect(
+      await status(api(echo, "POST", "/v1/conversations", { participants: [{ phone: gina.phone }], group: true })),
+    ).toBe(403);
   });
 
   it("tests the webhook and manages agents", async () => {
@@ -444,6 +502,79 @@ describe("Chatbox API", () => {
     expect(list.conversations.find((c) => c.id === conversation.id)?.last_message?.text).toBe("second");
     const page = await api<{ messages: Message[] }>(carol, "GET", `/v1/conversations/${conversation.id}/messages`);
     expect(page.messages.map((m) => m.text)).toEqual(["second"]);
+  });
+
+  it("blocks someone everywhere without telling them, and takes reports", async () => {
+    const erin = await signIn("Erin");
+    const frank = await signIn("Frank");
+    const frankRef = { kind: "user" as const, id: frank.session.user.id };
+    await api(erin, "POST", "/v1/me/push-tokens", { token: "ExponentPushToken[erin-test]", platform: "ios" });
+    const direct = await api<Conversation>(frank, "POST", "/v1/conversations", {
+      participants: [{ phone: erin.phone }],
+      message: { text: "hi erin" },
+    });
+    const group = await api<Conversation>(alice, "POST", "/v1/conversations", {
+      participants: [{ phone: erin.phone }, { phone: frank.phone }],
+    });
+
+    const blocked = await api<{ blocked: { id: string }[] }>(erin, "POST", "/v1/me/blocks", frankRef);
+    expect(blocked.blocked.map((p) => p.id)).toEqual([frank.session.user.id]);
+    expect(await status(api(erin, "POST", "/v1/me/blocks", { kind: "user", id: erin.session.user.id }))).toBe(400);
+    let list = await api<{ conversations: Conversation[] }>(erin, "GET", "/v1/conversations");
+    expect(list.conversations.some((c) => c.id === direct.id)).toBe(false);
+
+    // Frank can still send, but Erin gets nothing: no event, no push, no unread, no preview.
+    const live = socket(erin);
+    await live.ready;
+    const sent = await api<Message>(frank, "POST", `/v1/conversations/${direct.id}/messages`, { text: "you there?" });
+    expect(sent.text).toBe("you there?");
+    await api(alice, "POST", `/v1/conversations/${group.id}/messages`, { text: "from alice" });
+    await new Promise((r) => setTimeout(r, 20));
+    const fromFrank = await api<Message>(frank, "POST", `/v1/conversations/${group.id}/messages`, { text: "last word" });
+    await eventually(() => live.events.find((e) => e.type === "message.created" && e.message.text === "from alice"), "Alice's message");
+    await new Promise((r) => setTimeout(r, 500));
+    const texts = live.events.flatMap((e) => (e.type === "message.created" ? [e.message.text] : []));
+    expect(texts).not.toContain("you there?");
+    expect(texts).not.toContain("last word");
+    expect(pushes.some((p) => p.to === "ExponentPushToken[erin-test]" && /you there|last word/.test(p.body))).toBe(false);
+    live.ws.close();
+
+    const page = await api<{ messages: Message[] }>(erin, "GET", `/v1/conversations/${group.id}/messages`);
+    expect(page.messages.map((m) => m.text)).toEqual(["from alice"]);
+    expect(await status(api(erin, "GET", `/v1/messages/${fromFrank.id}`))).toBe(404);
+    list = await api<{ conversations: Conversation[] }>(erin, "GET", "/v1/conversations");
+    const groupForErin = list.conversations.find((c) => c.id === group.id);
+    expect(groupForErin?.last_message?.text).toBe("from alice");
+    expect(groupForErin?.unread_count).toBe(1);
+
+    // Reports name the sender of a message, or need a subject in a group.
+    const report = await api<{ subject: { id: string }; blocked: boolean }>(erin, "POST", "/v1/reports", {
+      conversation_id: group.id,
+      message_id: fromFrank.id,
+      reason: "harassment",
+    });
+    expect(report).toMatchObject({ subject: frankRef, blocked: false });
+    expect(await status(api(erin, "POST", "/v1/reports", { conversation_id: group.id, reason: "spam" }))).toBe(400);
+    expect(
+      await status(api(erin, "POST", "/v1/reports", { conversation_id: group.id, subject: { kind: "user", id: erin.session.user.id }, reason: "spam" })),
+    ).toBe(403);
+    expect(await status(api(bob, "POST", "/v1/reports", { conversation_id: group.id, reason: "spam" }))).toBe(404);
+
+    // Unblocking brings the direct chat back.
+    const after = await api<{ blocked: unknown[] }>(erin, "DELETE", `/v1/me/blocks/${frank.session.user.id}`);
+    expect(after.blocked).toEqual([]);
+    list = await api<{ conversations: Conversation[] }>(erin, "GET", "/v1/conversations");
+    expect(list.conversations.some((c) => c.id === direct.id)).toBe(true);
+
+    // Reporting a direct chat can block in the same step.
+    const blockedByReport = await api<{ subject: { id: string }; blocked: boolean }>(erin, "POST", "/v1/reports", {
+      conversation_id: direct.id,
+      reason: "spam",
+      block: true,
+    });
+    expect(blockedByReport).toMatchObject({ subject: frankRef, blocked: true });
+    const now = await api<{ blocked: { id: string }[] }>(erin, "GET", "/v1/me/blocks");
+    expect(now.blocked.map((p) => p.id)).toEqual([frank.session.user.id]);
   });
 
   it("deletes an account", async () => {

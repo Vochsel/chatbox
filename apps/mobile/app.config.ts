@@ -44,6 +44,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     predictiveBackGestureEnabled: false,
     googleServicesFile: process.env.GOOGLE_SERVICES_JSON,
     permissions: ["android.permission.RECORD_AUDIO", "android.permission.POST_NOTIFICATIONS"],
+    // Chatbox only reads contacts, and never draws over other apps.
+    blockedPermissions: ["android.permission.WRITE_CONTACTS", "android.permission.SYSTEM_ALERT_WINDOW"],
   },
   web: {
     output: "single",
@@ -72,7 +74,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       },
     ],
     ["expo-contacts", { contactsPermission: "Chatbox shows which of your contacts are on Chatbox." }],
-    "expo-secure-store",
+    // Tokens are stored without biometrics, so no Face ID prompt string.
+    ["expo-secure-store", { faceIDPermission: false }],
     "@bacons/apple-targets",
     [
       "react-native-android-widget",

@@ -11,7 +11,7 @@ import * as Haptics from "expo-haptics";
 import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Alert, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { ChatMessage, Draft } from "../lib/chat";
 import { formatDuration, messagePreview } from "../lib/format";
@@ -21,6 +21,7 @@ import { Avatar } from "./Avatar";
 import { BUBBLE_EFFECTS, SCREEN_EFFECTS } from "./Effects";
 import { Icon, type IconName } from "./Icon";
 import { Waveform } from "./VoiceNote";
+import { alert, alertError } from "../lib/dialogs";
 
 const haptic = () => {
   if (Platform.OS !== "web") void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
@@ -122,7 +123,7 @@ export function Composer({
       }
       if (source === "camera") {
         const permission = await ImagePicker.requestCameraPermissionsAsync();
-        if (!permission.granted) return Alert.alert("Camera access is off", "Turn it on in Settings to take photos.");
+        if (!permission.granted) return alert("Camera access is off", "Turn it on in Settings to take photos.");
       }
       const options: ImagePicker.ImagePickerOptions = {
         mediaTypes: ["images", "videos"],
@@ -135,7 +136,7 @@ export function Composer({
         source === "camera" ? await ImagePicker.launchCameraAsync(options) : await ImagePicker.launchImageLibraryAsync(options);
       if (!result.canceled) setFiles((f) => [...f, ...result.assets.map(fromPickerAsset)].slice(0, 10));
     } catch (error) {
-      Alert.alert("Couldn't add that", error instanceof Error ? error.message : String(error));
+      alertError("Couldn't add that", error);
     }
   };
 
@@ -318,7 +319,7 @@ function VoiceRecorder({ onCancel, onDone }: { onCancel: () => void; onDone: (fi
     void (async () => {
       const permission = await AudioModule.requestRecordingPermissionsAsync();
       if (!permission.granted) {
-        Alert.alert("Microphone access is off", "Turn it on in Settings to record audio messages.");
+        alert("Microphone access is off", "Turn it on in Settings to record audio messages.");
         return onCancel();
       }
       await setAudioModeAsync({ playsInSilentMode: true, allowsRecording: true });
@@ -327,7 +328,7 @@ function VoiceRecorder({ onCancel, onDone }: { onCancel: () => void; onDone: (fi
       recorder.record();
       setReady(true);
     })().catch((error) => {
-      Alert.alert("Couldn't record", error instanceof Error ? error.message : String(error));
+      alertError("Couldn't record", error);
       onCancel();
     });
     return () => {

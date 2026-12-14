@@ -8,12 +8,25 @@
   "exports": {
     ".": "./src/index.ts"
   },
+  "publishConfig": {
+    "main": "./dist/index.mjs",
+    "types": "./dist/index.d.mts",
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.mts",
+        "import": "./dist/index.mjs"
+      }
+    }
+  },
+  "files": [
+    "dist"
+  ],
   "scripts": {
+    "build": "tsdown",
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run"
   },
   "dependencies": {
-    "@chatbox/protocol": "workspace:*",
     "@chatbox/sdk": "workspace:*"
   },
   "peerDependencies": {
@@ -29,6 +42,7 @@
     "@earendil-works/chord": "~1.10.0",
     "@cloudflare/workers-types": "^5.20261211.1",
     "typescript": "^6.0.3",
-    "vitest": "^4.1.0"
+    "vitest": "^4.1.0",
+    "tsdown": "^0.23.10"
   }
 }

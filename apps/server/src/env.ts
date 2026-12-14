@@ -18,6 +18,8 @@ export interface Env {
   EXPO_ACCESS_TOKEN?: string;
   /** Overrides the Expo push endpoint (tests). */
   EXPO_PUSH_URL?: string;
+  /** Optional: where to POST each new report, e.g. a Slack or Discord incoming webhook. */
+  REPORTS_WEBHOOK_URL?: string;
 }
 
 /** Who is calling: a signed-in person or an agent with an API key. */

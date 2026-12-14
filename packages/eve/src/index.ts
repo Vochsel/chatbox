@@ -1,4 +1,4 @@
-import { parseReaction, SIGNATURE_HEADER, type WebhookEvent } from "@chatbox/protocol";
+import { parseReaction, SIGNATURE_HEADER, type WebhookEvent } from "@chatbox/sdk";
 import {
   Chatbox,
   verifyWebhook,
@@ -10,13 +10,14 @@ import {
   attachmentError,
   defineChannel,
   POST,
+  type Channel,
   type ChannelFrom,
   type MessageContent,
   type TurnPolicy,
 } from "eve/channels";
 import type { SessionAuthContext } from "eve/context";
 import { nextPrompt } from "eve/events";
-import { defineTool } from "eve/tools";
+import { defineTool, type ToolDefinition } from "eve/tools";
 import { z } from "zod";
 import { buildMessageContent, conversationContext, defaultChatboxAuth, tapbackText } from "./content";
 
@@ -84,6 +85,20 @@ export interface ChatboxChannelOptions {
   typing?: boolean;
 }
 
+/** What tools read from `ctx.channel.metadata`. */
+export type ChatboxChannelMetadata = {
+  conversationId: string | null;
+  conversationType: "direct" | "group" | null;
+  lastInboundMessageId: string | null;
+};
+
+export type ChatboxTapbackTool = ToolDefinition<{ tapback: string }, { reacted: ReturnType<typeof parseReaction> }>;
+
+export type ChatboxChannel = Channel<ChatboxChannelState, Record<string, unknown>, ChatboxChannelMetadata> & {
+  /** A tool that lets the agent react to the latest message with a tapback. */
+  tapbackTool(): ChatboxTapbackTool;
+};
+
 const INITIAL_STATE: ChatboxChannelState = {
   conversationId: null,
   conversationType: null,
@@ -115,7 +130,7 @@ function logFailure(what: string) {
  * export default chatboxChannel();
  * ```
  */
-export function chatboxChannel(options: ChatboxChannelOptions = {}) {
+export function chatboxChannel(options: ChatboxChannelOptions = {}): ChatboxChannel {
   const route = options.route ?? "/eve/v1/chatbox";
   const markRead = options.markRead ?? true;
   const showTyping = options.typing ?? true;
@@ -151,6 +166,8 @@ export function chatboxChannel(options: ChatboxChannelOptions = {}) {
     waitUntil: (task: Promise<unknown>) => void,
   ) {
     if (event.sender.kind === "agent" && event.sender.id === event.agent_id) return;
+    // A reply still being written arrives again, finished.
+    if (event.message.streaming) return;
     const result = options.onMessage ? await options.onMessage(hook, event) : undefined;
     if (result === null) return;
 
@@ -180,7 +197,7 @@ export function chatboxChannel(options: ChatboxChannelOptions = {}) {
     });
   }
 
-  const channel = defineChannel<ChatboxChannelState, { state: ChatboxChannelState }>({
+  const channel = defineChannel<ChatboxChannelState, { state: ChatboxChannelState }, Record<string, unknown>, ChatboxChannelMetadata>({
     state: INITIAL_STATE,
     ...(options.turnPolicy ? { turnPolicy: options.turnPolicy } : {}),
 
@@ -190,7 +207,7 @@ export function chatboxChannel(options: ChatboxChannelOptions = {}) {
       if (payload.state) Object.assign(channel.state, payload.state);
     },
 
-    metadata: (state) => ({
+    metadata: (state): ChatboxChannelMetadata => ({
       conversationId: state.conversationId,
       conversationType: state.conversationType,
       lastInboundMessageId: state.lastInboundMessageId,
@@ -259,7 +276,10 @@ export function chatboxChannel(options: ChatboxChannelOptions = {}) {
         const lines = [prompt.request.title, prompt.request.prompt].filter(Boolean) as string[];
         (prompt.request.options ?? []).forEach((option, index) => lines.push(`${index + 1}. ${option.label}`));
         if (prompt.request.link) lines.push(prompt.request.link.url);
-        await getClient().messages.create(id, { text: lines.join("\n"), client_id: `eve:prompt:${prompt.interactionId}` });
+        await getClient().messages.create(id, {
+          text: lines.join("\n"),
+          client_id: `eve:${ctx.session.id}:prompt:${prompt.interactionId}`,
+        });
       },
     },
   });

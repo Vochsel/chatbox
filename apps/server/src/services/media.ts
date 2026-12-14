@@ -135,14 +135,60 @@ export async function storeMediaFromUrl(
   const bytes = await response.arrayBuffer();
   if (bytes.byteLength > MAX_URL_FETCH_BYTES) throw badRequest("Attachments fetched by URL can be up to 25 MB.");
   const contentType = (response.headers.get("content-type") ?? "application/octet-stream").split(";")[0]!.trim();
-  const filename = opts.filename ?? decodeURIComponent(parsed.pathname.split("/").pop() || "") ?? null;
+  const filename = opts.filename ?? decodeHeader(parsed.pathname.split("/").pop() || "");
   return storeMedia(env, owner, bytes, { contentType, filename: filename || null, voiceNote: opts.voiceNote ?? false });
+}
+
+/**
+ * Whether someone may look a file up by id: their own upload, anyone's
+ * profile photo, or a photo or attachment in a conversation they're in now
+ * (not from a message that was unsent).
+ */
+export async function canSeeMedia(env: Env, viewer: Principal, row: MediaRow): Promise<boolean> {
+  if (row.owner_kind === viewer.kind && row.owner_id === viewer.id) return true;
+  const visible = await first<{ ok: number }>(
+    env.DB,
+    `SELECT 1 AS ok WHERE
+        EXISTS (SELECT 1 FROM users WHERE avatar_media_id = ?1)
+     OR EXISTS (SELECT 1 FROM agents WHERE avatar_media_id = ?1)
+     OR EXISTS (
+          SELECT 1 FROM participants p
+            JOIN conversations c ON c.id = p.conversation_id
+           WHERE p.kind = ?2 AND p.participant_id = ?3 AND p.left_at IS NULL AND c.photo_media_id = ?1)
+     OR EXISTS (
+          SELECT 1 FROM participants p
+            JOIN messages m ON m.conversation_id = p.conversation_id
+           WHERE p.kind = ?2 AND p.participant_id = ?3 AND p.left_at IS NULL
+             AND m.unsent_at IS NULL AND m.attachments LIKE '%' || ?1 || '%'
+             AND EXISTS (SELECT 1 FROM json_each(m.attachments) WHERE value = ?1))`,
+    row.id,
+    viewer.kind,
+    viewer.id,
+  );
+  return !!visible;
+}
+
+/** Header values are percent-encoded so any filename fits; a bad escape falls back to the raw text. */
+export function decodeHeader(value: string): string {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
 }
 
 export async function mediaOwnedBy(env: Env, mediaId: string, owner: Principal): Promise<MediaRow> {
   const row = await first<MediaRow>(env.DB, "SELECT * FROM media WHERE id = ?", mediaId);
   if (!row) throw notFound("That attachment");
   if (row.owner_kind !== owner.kind || row.owner_id !== owner.id) throw forbidden("You can only attach your own uploads.");
+  return row;
+}
+
+/** A file to attach: your own upload, or one you can already see (forwarding it). */
+export async function mediaToAttach(env: Env, mediaId: string, sender: Principal): Promise<MediaRow> {
+  const row = await first<MediaRow>(env.DB, "SELECT * FROM media WHERE id = ?", mediaId);
+  if (!row) throw notFound("That attachment");
+  if (!(await canSeeMedia(env, sender, row))) throw forbidden("You can only attach files you uploaded or can see.");
   return row;
 }
 

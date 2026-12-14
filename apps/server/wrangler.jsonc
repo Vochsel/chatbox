@@ -31,7 +31,9 @@
     // Country assumed for numbers typed without a "+", e.g. "US".
     "DEFAULT_COUNTRY": "US",
     // Fixed codes for App Review / QA numbers: "+15555550100:123456,+15555550101:654321".
-    "OTP_TEST_NUMBERS": ""
+    "OTP_TEST_NUMBERS": "",
+    // Optional: an incoming webhook (Slack, Discord, your own) that gets each abuse report.
+    "REPORTS_WEBHOOK_URL": ""
   }
   // Secrets (wrangler secret put …):
   //   JWT_SECRET            random 32+ bytes, signs access tokens and media URLs

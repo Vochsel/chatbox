@@ -1,3 +1,4 @@
+import { SENDER_NOT_BLOCKED } from "./blocks";
 import {
   extractHandles,
   parseReaction,
@@ -12,7 +13,7 @@ import { badRequest, forbidden, HttpError, notFound } from "../lib/http";
 import { newId, now } from "../lib/ids";
 import { accessConversation } from "./conversations";
 import { fanoutMessageUpdate, fanoutNewMessage, fanoutRead, fanoutReaction } from "./fanout";
-import { mediaOwnedBy, storeMediaFromUrl, type Ctx } from "./media";
+import { mediaToAttach, storeMediaFromUrl, type Ctx } from "./media";
 import { all, first, run, type AgentRow, type ConversationRow, type MessageRow } from "./rows";
 import { Loader } from "./serialize";
 
@@ -23,7 +24,7 @@ const MAX_EDITS = 5;
 async function resolveAttachments(ctx: Ctx, principal: Principal, inputs: AttachmentInput[]): Promise<string[]> {
   const ids: string[] = [];
   for (const input of inputs) {
-    if ("media_id" in input) ids.push((await mediaOwnedBy(ctx.env, input.media_id, principal)).id);
+    if ("media_id" in input) ids.push((await mediaToAttach(ctx.env, input.media_id, principal)).id);
     else {
       const row = await storeMediaFromUrl(ctx.env, principal, input.url, {
         filename: input.filename,
@@ -33,6 +34,15 @@ async function resolveAttachments(ctx: Ctx, principal: Principal, inputs: Attach
     }
   }
   return ids;
+}
+
+const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+
+/** One emoji, skin tones, flags and joined sequences included: not text or punctuation. */
+function isSingleEmoji(value: string | null | undefined): boolean {
+  if (!value) return false;
+  if ([...graphemes.segment(value)].length !== 1) return false;
+  return /\p{Extended_Pictographic}|\p{Regional_Indicator}|\u20E3/u.test(value);
 }
 
 /** @handles in the text that name agents in this conversation. */
@@ -187,11 +197,14 @@ export async function editMessage(
   }
   // Streaming fills a bubble in; only a real edit shows "Edited".
   const editedAt = wasStreaming ? null : now();
+  // Mentions follow the text: a streamed reply only has its @handles once it's written.
+  const mentions = await resolveMentions(ctx, conversation.id, input.text);
   const updated = (await first<MessageRow>(
     ctx.env.DB,
-    `UPDATE messages SET text = ?, streaming = ?, edited_at = COALESCE(?, edited_at),
+    `UPDATE messages SET text = ?, mentions = ?, streaming = ?, edited_at = COALESCE(?, edited_at),
             edit_count = edit_count + ? WHERE id = ? RETURNING *`,
     input.text,
+    JSON.stringify(mentions),
     wasStreaming && !done ? 1 : 0,
     editedAt,
     wasStreaming ? 0 : 1,
@@ -230,38 +243,35 @@ async function messageInConversation(ctx: Ctx, principal: Principal, messageId: 
 export async function react(ctx: Ctx, principal: Principal, messageId: string, input: string): Promise<Message> {
   const { row, conversation } = await messageInConversation(ctx, principal, messageId);
   const parsed = parseReaction(input);
-  if (parsed.type === "emoji" && (!parsed.emoji || [...parsed.emoji].length > 8 || /[\w\s]/.test(parsed.emoji))) {
+  if (parsed.type === "emoji" && !isSingleEmoji(parsed.emoji)) {
     throw badRequest("A reaction is a tapback (love, like, dislike, laugh, emphasize, question) or one emoji.");
   }
   const at = now();
-  if (parsed.type !== "emoji") {
-    // One tapback per person per message: a new one replaces the old.
-    await run(
-      ctx.env.DB,
-      `DELETE FROM reactions WHERE message_id = ? AND actor_kind = ? AND actor_id = ? AND type != 'emoji'`,
-      row.id,
-      principal.kind,
-      principal.id,
-    );
+  const db = ctx.env.DB;
+  const insert = db
+    .prepare(
+      `INSERT INTO reactions (message_id, actor_kind, actor_id, type, emoji, created_at)
+       VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`,
+    )
+    .bind(row.id, principal.kind, principal.id, parsed.type, parsed.emoji ?? "", at);
+  if (parsed.type === "emoji") await insert.run();
+  else {
+    // One tapback per person per message: a new one replaces the old, in one transaction.
+    await db.batch([
+      db
+        .prepare("DELETE FROM reactions WHERE message_id = ? AND actor_kind = ? AND actor_id = ? AND type != 'emoji'")
+        .bind(row.id, principal.kind, principal.id),
+      insert,
+    ]);
   }
-  await run(
-    ctx.env.DB,
-    `INSERT INTO reactions (message_id, actor_kind, actor_id, type, emoji, created_at)
-     VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`,
-    row.id,
-    principal.kind,
-    principal.id,
-    parsed.type,
-    parsed.emoji ?? "",
-    at,
-  );
   const reaction: Reaction = { ...parsed, actor: { kind: principal.kind, id: principal.id }, created_at: at };
   return fanoutReaction(ctx, conversation, row, reaction.actor, reaction, false);
 }
 
 export async function unreact(ctx: Ctx, principal: Principal, messageId: string, input: string): Promise<Message> {
   const { row, conversation } = await messageInConversation(ctx, principal, messageId);
-  const parsed = parseReaction(decodeURIComponent(input));
+  // The router has already decoded the path segment.
+  const parsed = parseReaction(input);
   const result = await run(
     ctx.env.DB,
     "DELETE FROM reactions WHERE message_id = ? AND actor_kind = ? AND actor_id = ? AND type = ? AND emoji = ?",
@@ -312,31 +322,37 @@ export async function listMessages(
 ) {
   const { me } = await accessConversation(ctx.env, principal, conversationId);
   const limit = Math.min(Math.max(opts.limit, 1), 200);
-  const conditions = ["conversation_id = ?"];
-  const params: unknown[] = [conversationId];
+  const conditions = ["m.conversation_id = ?", SENDER_NOT_BLOCKED];
+  const params: unknown[] = [conversationId, principal.id];
   if (me.hidden_before) {
-    conditions.push("created_at > ?");
+    conditions.push("m.created_at > ?");
     params.push(me.hidden_before);
   }
   if (opts.before) {
-    conditions.push("id < ?");
+    conditions.push("m.id < ?");
     params.push(opts.before);
   }
   if (opts.after) {
-    conditions.push("id > ?");
+    conditions.push("m.id > ?");
     params.push(opts.after);
   }
   const rows = await all<MessageRow>(
     ctx.env.DB,
-    `SELECT * FROM messages WHERE ${conditions.join(" AND ")} ORDER BY id ${opts.after ? "ASC" : "DESC"} LIMIT ?`,
+    `SELECT m.* FROM messages m WHERE ${conditions.join(" AND ")} ORDER BY m.id ${opts.after ? "ASC" : "DESC"} LIMIT ?`,
     ...params,
     limit + 1,
   );
   const more = rows.length > limit;
   const page = rows.slice(0, limit);
+  // Pages are newest first either way; `after` reads forward from a known message.
+  const newestForward = opts.after ? (page[page.length - 1]?.id ?? null) : null;
   if (opts.after) page.reverse();
   const messages = await new Loader(ctx, principal).messages(page);
-  return { messages, next_before: more && !opts.after ? (page[page.length - 1]?.id ?? null) : null };
+  return {
+    messages,
+    next_before: more && !opts.after ? (page[page.length - 1]?.id ?? null) : null,
+    next_after: more && opts.after ? newestForward : null,
+  };
 }
 
 export function assertAgentPrincipal(principal: Principal): asserts principal is Principal & { kind: "agent" } {

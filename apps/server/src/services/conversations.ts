@@ -1,3 +1,4 @@
+import { isBlocking } from "./blocks";
 import type { ActorRef, AgentTrigger, ParticipantInput } from "@chatbox/protocol";
 import type { Env, Principal } from "../env";
 import { badRequest, forbidden, notFound } from "../lib/http";
@@ -73,21 +74,29 @@ function canUseAgent(principal: Principal, agent: AgentRow): boolean {
 }
 
 /**
- * Agents may only reach people who already talk to them, or their owner,
- * so an API key can't be used to spam phone numbers.
+ * Agents may only reach their owner, or people who have written to them in a
+ * conversation they're both still in (and who haven't blocked them), so an
+ * API key can't be used to spam phone numbers.
  */
 async function agentMayContact(env: Env, agent: Principal & { kind: "agent" }, userId: string): Promise<boolean> {
   if (agent.ownerId === userId) return true;
+  if (await isBlocking(env, userId, { kind: "agent", id: agent.id })) return false;
   const shared = await first<{ n: number }>(
     env.DB,
-    `SELECT COUNT(*) AS n FROM participants a
+    `SELECT 1 AS n FROM participants a
        JOIN participants u ON u.conversation_id = a.conversation_id
-      WHERE a.kind = 'agent' AND a.participant_id = ? AND u.kind = 'user' AND u.participant_id = ?`,
+      WHERE a.kind = 'agent' AND a.participant_id = ? AND a.left_at IS NULL
+        AND u.kind = 'user' AND u.participant_id = ? AND u.left_at IS NULL
+        AND EXISTS (SELECT 1 FROM messages m
+                     WHERE m.conversation_id = a.conversation_id AND m.sender_kind = 'user' AND m.sender_id = u.participant_id)
+      LIMIT 1`,
     agent.id,
     userId,
   );
-  return (shared?.n ?? 0) > 0;
+  return !!shared;
 }
+
+const AGENT_CONTACT_RULE = "Agents can only message people who have messaged them, or their owner.";
 
 export async function resolveParticipant(
   env: Env,
@@ -95,18 +104,20 @@ export async function resolveParticipant(
   input: ParticipantInput,
 ): Promise<ActorRef> {
   if ("phone" in input) {
-    const user = await userForPhone(env, normalizePhone(input.phone, env.DEFAULT_COUNTRY));
-    if (principal.kind === "agent" && !(await agentMayContact(env, principal, user.id))) {
-      throw forbidden("Agents can only message people who have messaged them, or their owner.");
+    const phone = normalizePhone(input.phone, env.DEFAULT_COUNTRY);
+    if (principal.kind === "agent") {
+      // Look the number up without creating anyone: agents can't reach new numbers.
+      const existing = await first<UserRow>(env.DB, "SELECT * FROM users WHERE phone = ?", phone);
+      if (!existing || !(await agentMayContact(env, principal, existing.id))) throw forbidden(AGENT_CONTACT_RULE);
+      return { kind: "user", id: existing.id };
     }
+    const user = await userForPhone(env, phone);
     return { kind: "user", id: user.id };
   }
   if ("user_id" in input) {
     const user = await first<UserRow>(env.DB, "SELECT * FROM users WHERE id = ?", input.user_id);
     if (!user) throw notFound("That person");
-    if (principal.kind === "agent" && !(await agentMayContact(env, principal, user.id))) {
-      throw forbidden("Agents can only message people who have messaged them, or their owner.");
-    }
+    if (principal.kind === "agent" && !(await agentMayContact(env, principal, user.id))) throw forbidden(AGENT_CONTACT_RULE);
     return { kind: "user", id: user.id };
   }
   const agent =
@@ -123,18 +134,13 @@ export function directKey(a: ActorRef, b: ActorRef): string {
   return [refKey(a), refKey(b)].sort().join("|");
 }
 
-async function insertParticipant(env: Env, conversationId: string, ref: ActorRef, role: "admin" | "member") {
-  await run(
-    env.DB,
+/** Join (or rejoin) a conversation, if it exists. A statement, so callers can batch it. */
+function participantStatement(env: Env, conversationId: string, ref: ActorRef, role: "admin" | "member", at: string) {
+  return env.DB.prepare(
     `INSERT INTO participants (conversation_id, kind, participant_id, role, joined_at)
-     VALUES (?, ?, ?, ?, ?)
+     SELECT ?1, ?2, ?3, ?4, ?5 WHERE EXISTS (SELECT 1 FROM conversations WHERE id = ?1)
      ON CONFLICT(conversation_id, kind, participant_id) DO UPDATE SET left_at = NULL, joined_at = excluded.joined_at`,
-    conversationId,
-    ref.kind,
-    ref.id,
-    role,
-    now(),
-  );
+  ).bind(conversationId, ref.kind, ref.id, role, at);
 }
 
 /**
@@ -162,25 +168,22 @@ export async function openConversation(
       return { conversation: existing, created: false, addedAgents: [] };
     }
     const id = newId("conversation");
-    const inserted = await first<ConversationRow>(
-      env.DB,
-      `INSERT INTO conversations (id, type, direct_key, created_by_kind, created_by_id, created_at, updated_at)
-       VALUES (?, 'direct', ?, ?, ?, ?, ?)
-       ON CONFLICT(direct_key) DO NOTHING
-       RETURNING *`,
-      id,
-      key,
-      me.kind,
-      me.id,
-      at,
-      at,
-    );
+    // One transaction: the conversation never exists without both people in it.
+    const [result] = await env.DB.batch<ConversationRow>([
+      env.DB.prepare(
+        `INSERT INTO conversations (id, type, direct_key, created_by_kind, created_by_id, created_at, updated_at)
+         VALUES (?, 'direct', ?, ?, ?, ?, ?)
+         ON CONFLICT(direct_key) DO NOTHING
+         RETURNING *`,
+      ).bind(id, key, me.kind, me.id, at, at),
+      participantStatement(env, id, me, "member", at),
+      participantStatement(env, id, members[0]!, "member", at),
+    ]);
+    const inserted = result?.results[0];
     if (!inserted) {
       const raced = await first<ConversationRow>(env.DB, "SELECT * FROM conversations WHERE direct_key = ?", key);
       return { conversation: raced!, created: false, addedAgents: [] };
     }
-    await insertParticipant(env, id, me, "member");
-    await insertParticipant(env, id, members[0]!, "member");
     return {
       conversation: inserted,
       created: true,
@@ -189,19 +192,15 @@ export async function openConversation(
   }
 
   const id = newId("conversation");
-  const conversation = (await first<ConversationRow>(
-    env.DB,
-    `INSERT INTO conversations (id, type, name, created_by_kind, created_by_id, created_at, updated_at)
-     VALUES (?, 'group', ?, ?, ?, ?, ?) RETURNING *`,
-    id,
-    opts.name?.trim() || null,
-    me.kind,
-    me.id,
-    at,
-    at,
-  ))!;
-  await insertParticipant(env, id, me, "admin");
-  for (const ref of members) await insertParticipant(env, id, ref, "member");
+  const [result] = await env.DB.batch<ConversationRow>([
+    env.DB.prepare(
+      `INSERT INTO conversations (id, type, name, created_by_kind, created_by_id, created_at, updated_at)
+       VALUES (?, 'group', ?, ?, ?, ?, ?) RETURNING *`,
+    ).bind(id, opts.name?.trim() || null, me.kind, me.id, at, at),
+    participantStatement(env, id, me, "admin", at),
+    ...members.map((ref) => participantStatement(env, id, ref, "member", at)),
+  ]);
+  const conversation = result!.results[0]!;
   return {
     conversation,
     created: true,
@@ -225,7 +224,10 @@ export async function addParticipants(
   if (current.length + refs.length > 32) throw badRequest("Groups can have up to 32 members.");
   const present = new Set(current.map((p) => `${p.kind}:${p.participant_id}`));
   const added = refs.filter((r) => !present.has(refKey(r)));
-  for (const ref of added) await insertParticipant(env, conversation.id, ref, "member");
+  if (added.length) {
+    const at = now();
+    await env.DB.batch(added.map((ref) => participantStatement(env, conversation.id, ref, "member", at)));
+  }
   if (added.length) await touch(env, conversation.id);
   return added;
 }
@@ -268,9 +270,15 @@ export async function listConversationRows(env: Env, principal: Principal, limit
         AND (p.hidden_before IS NULL OR EXISTS (
               SELECT 1 FROM messages m WHERE m.id = c.last_message_id AND m.created_at > p.hidden_before))
         AND (c.last_message_id IS NOT NULL OR c.type = 'group' OR c.created_by_id = ?)
-      ORDER BY COALESCE(c.last_message_id, 'msg_' || c.created_at) DESC
+        -- Direct chats with someone you blocked leave your list.
+        AND NOT (c.type = 'direct' AND EXISTS (
+              SELECT 1 FROM participants o
+                JOIN blocks b ON b.blocked_kind = o.kind AND b.blocked_id = o.participant_id
+               WHERE o.conversation_id = c.id AND b.user_id = ?))
+      ORDER BY COALESCE((SELECT lm.created_at FROM messages lm WHERE lm.id = c.last_message_id), c.created_at) DESC
       LIMIT ?`,
     principal.kind,
+    principal.id,
     principal.id,
     principal.id,
     limit,

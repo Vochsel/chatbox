@@ -1,6 +1,7 @@
-import { SIGNATURE_HEADER, type Conversation, type WebhookEvent } from "@chatbox/protocol";
+import { SIGNATURE_HEADER, type Conversation, type WebhookEvent } from "@chatbox/sdk";
 import {
   Chatbox,
+  ChatboxError,
   verifyWebhook,
   WebhookVerificationError,
   type MessageReceivedEvent,
@@ -61,6 +62,19 @@ const SESSION_PREFIX = "chatbox:session:";
 const PENDING_PREFIX = "chatbox:pending:";
 /** The server clears a typing bubble after 60 s, so keep it alive while pi works. */
 const TYPING_REFRESH_MS = 45_000;
+/** The longest message Chatbox takes. */
+const MAX_TEXT = 20_000;
+/** Waits between attempts to post a reply. */
+const POST_BACKOFF_MS = [1_000, 5_000, 30_000];
+/** How long a steered run's answer counts as already posted. */
+const STEER_DEDUPE_MS = 10 * 60_000;
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** A 4xx other than a timeout or rate limit won't succeed on a retry. */
+function isPermanent(error: unknown): boolean {
+  return error instanceof ChatboxError && error.status >= 400 && error.status < 500 && error.status !== 408 && error.status !== 429;
+}
 
 /**
  * Connects a Durable Object running Cloudflare's `PiHarness` to Chatbox. Each
@@ -77,7 +91,8 @@ export class ChatboxPiBridge {
   readonly #options: ChatboxPiBridgeOptions;
   readonly #waiting = new Set<string>();
   readonly #creating = new Map<string, Promise<PiSessionId>>();
-  readonly #lastReply = new Map<string, string>();
+  /** Per conversation: the last answer posted, so a steered run is answered once. */
+  readonly #lastReply = new Map<string, { text: string; at: number }>();
 
   constructor(options: ChatboxPiBridgeOptions) {
     this.#options = options;
@@ -105,6 +120,8 @@ export class ChatboxPiBridge {
   /** Submit one message to pi and start delivering its answer. */
   async receive(event: MessageReceivedEvent): Promise<void> {
     if (event.sender.kind === "agent" && event.sender.id === event.agent_id) return;
+    // A reply still being written arrives again, finished.
+    if (event.message.streaming) return;
     const options = this.#options;
     const input = options.formatInput
       ? await options.formatInput(event)
@@ -159,13 +176,23 @@ export class ChatboxPiBridge {
       clearInterval(refresh);
       refresh = undefined;
 
-      const text = result.status === "done" ? result.text?.trim() : undefined;
+      let text = result.status === "done" ? result.text?.trim() : undefined;
+      if (text && text.length > MAX_TEXT) text = `${text.slice(0, MAX_TEXT - 1)}…`;
       // A steered input settles with the run it joined: post that answer once.
-      const repeat = this.#options.whenBusy === "steer" && text === this.#lastReply.get(conversationId);
+      // The claim is taken before any await, so two settling together can't both post.
+      const previous = this.#lastReply.get(conversationId);
+      const repeat =
+        this.#options.whenBusy === "steer" && !!previous && previous.text === text && Date.now() - previous.at < STEER_DEDUPE_MS;
       if (text && !repeat) {
-        // client_id makes a second delivery of the same operation post nothing new.
-        await this.client.messages.create(conversationId, { text, client_id: `pi:${operationId}` });
-        this.#lastReply.set(conversationId, text);
+        this.#lastReply.set(conversationId, { text, at: Date.now() });
+        try {
+          await this.#post(conversationId, text, operationId);
+        } catch (error) {
+          if (this.#lastReply.get(conversationId)?.text === text) this.#lastReply.delete(conversationId);
+          // Kept in storage: resumePending() tries again after a restart.
+          if (!isPermanent(error)) throw error;
+          console.error(`[chatbox] Gave up posting pi's answer to ${operationId}:`, error);
+        }
       } else if (typing) {
         await this.client.typing(conversationId, "stop").catch(() => {});
       }
@@ -176,6 +203,20 @@ export class ChatboxPiBridge {
     } finally {
       clearInterval(refresh);
       this.#waiting.delete(operationId);
+    }
+  }
+
+  /** Post an answer, retrying network errors and 5xx with backoff. */
+  async #post(conversationId: string, text: string, operationId: string): Promise<void> {
+    for (let attempt = 0; ; attempt++) {
+      try {
+        // client_id makes a second delivery of the same operation post nothing new.
+        await this.client.messages.create(conversationId, { text, client_id: `pi:${operationId}` });
+        return;
+      } catch (error) {
+        if (isPermanent(error) || attempt >= POST_BACKOFF_MS.length) throw error;
+        await sleep(POST_BACKOFF_MS[attempt]!);
+      }
     }
   }
 

@@ -1,7 +1,7 @@
 import type { AgentCredentials, OwnedAgent } from "@chatbox/protocol";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Alert, Platform, Pressable, ScrollView, Text, View } from "react-native";
+import { ActivityIndicator, Pressable, ScrollView, Text, View } from "react-native";
 import { AgentForm, type AgentFields } from "../../components/AgentForm";
 import { Avatar } from "../../components/Avatar";
 import { CredentialsCard } from "../../components/Credentials";
@@ -9,6 +9,7 @@ import { Row, Section } from "../../components/Grouped";
 import { api, ApiError } from "../../lib/api";
 import { upsertConversation } from "../../lib/chat";
 import { useTheme } from "../../theme";
+import { alertError, confirm } from "../../lib/dialogs";
 
 function fieldsOf(agent: OwnedAgent): AgentFields {
   return {
@@ -21,16 +22,6 @@ function fieldsOf(agent: OwnedAgent): AgentFields {
   };
 }
 
-function confirm(title: string, message: string, action: string, run: () => void) {
-  if (Platform.OS === "web") {
-    if (globalThis.confirm?.(`${title}\n\n${message}`)) run();
-    return;
-  }
-  Alert.alert(title, message, [
-    { text: "Cancel", style: "cancel" },
-    { text: action, style: "destructive", onPress: run },
-  ]);
-}
 
 export default function AgentDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -58,7 +49,7 @@ export default function AgentDetail() {
   }
 
   const dirty = JSON.stringify(fields) !== JSON.stringify(fieldsOf(agent));
-  const fail = (e: unknown) => Alert.alert("Something went wrong", e instanceof ApiError ? e.message : String(e));
+  const fail = (e: unknown) => alertError("Something went wrong", e);
 
   const save = async () => {
     setBusy(true);

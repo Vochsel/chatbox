@@ -1,6 +1,7 @@
 {
   "name": "@chatbox/protocol",
   "version": "0.1.0",
+  "private": true,
   "description": "Shared wire types for the Chatbox API, webhooks and realtime events.",
   "type": "module",
   "main": "./src/index.ts",

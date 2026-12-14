@@ -266,6 +266,8 @@ export const QuickSendInput = z.object({
   effect: MessageEffect.optional(),
   client_id: z.string().max(128).optional(),
   metadata: z.record(z.string(), z.unknown()).optional(),
+}).refine((v) => (v.text && v.text.length > 0) || (v.attachments && v.attachments.length > 0) || v.media_url, {
+  message: "Send text, attachments or a media_url.",
 });
 export type QuickSendInput = z.infer<typeof QuickSendInput>;
 
@@ -328,6 +330,39 @@ export const UpdateAgentInput = CreateAgentInput.partial().omit({ handle: true }
 export type UpdateAgentInput = z.infer<typeof UpdateAgentInput>;
 
 // ---------------------------------------------------------------------------
+// Safety
+// ---------------------------------------------------------------------------
+
+export const ReportReason = z.enum(["spam", "harassment", "inappropriate", "impersonation", "other"]);
+export type ReportReason = z.infer<typeof ReportReason>;
+
+export const ReportInput = z
+  .object({
+    conversation_id: z.string(),
+    /** The message being reported. Its sender is the subject unless `subject` says otherwise. */
+    message_id: z.string().optional(),
+    /** The person or agent being reported. Defaults to the message's sender, or the other side of a direct chat. */
+    subject: ActorRef.optional(),
+    reason: ReportReason,
+    note: z.string().max(1000).optional(),
+    /** Also block the subject. */
+    block: z.boolean().optional(),
+  })
+  .strict();
+export type ReportInput = z.infer<typeof ReportInput>;
+
+export const Report = z.object({
+  id: z.string(),
+  conversation_id: z.string(),
+  message_id: z.string().nullable(),
+  subject: ActorRef,
+  reason: ReportReason,
+  blocked: z.boolean(),
+  created_at: Timestamp,
+});
+export type Report = z.infer<typeof Report>;
+
+// ---------------------------------------------------------------------------
 // Auth
 // ---------------------------------------------------------------------------
 
@@ -366,6 +401,8 @@ export const MessagePage = z.object({
   messages: z.array(Message),
   /** Pass as `before` to read older messages. Null at the start. */
   next_before: z.string().nullable(),
+  /** When reading with `after`: pass as `after` to read the next newer page. Null once caught up. */
+  next_after: z.string().nullable(),
 });
 export type MessagePage = z.infer<typeof MessagePage>;
 

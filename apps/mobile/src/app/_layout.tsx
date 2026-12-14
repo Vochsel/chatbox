@@ -5,10 +5,12 @@ import { useEffect } from "react";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { KeyboardProvider } from "react-native-keyboard-controller";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import { DialogHost } from "../components/DialogHost";
 import { api } from "../lib/api";
 import { chat, loadConversations } from "../lib/chat";
 import { listenForNotificationTaps, registerForPush, setBadge } from "../lib/notifications";
 import { startRealtime } from "../lib/realtime";
+import { loadBlocks } from "../lib/safety";
 import { restoreSession, session, updateSessionUser } from "../lib/session";
 import { useTheme } from "../theme";
 import { widgetData } from "../widgets/data";
@@ -20,6 +22,7 @@ void SplashScreen.preventAutoHideAsync().catch(() => {});
 function SignedInServices() {
   useEffect(() => {
     void loadConversations().catch(() => {});
+    void loadBlocks().catch(() => {});
     void api.me
       .get()
       .then(updateSessionUser)
@@ -98,12 +101,14 @@ export default function RootLayout() {
                 <Stack.Screen name="agents/index" options={{ title: "Agents", headerLargeTitle: true }} />
                 <Stack.Screen name="agents/new" options={{ presentation: "modal", title: "New Agent" }} />
                 <Stack.Screen name="agents/[id]" options={{ title: "Agent" }} />
+                <Stack.Screen name="blocked" options={{ title: "Blocked" }} />
                 <Stack.Screen
                   name="viewer"
                   options={{ presentation: "fullScreenModal", headerShown: false, animation: "fade" }}
                 />
               </Stack.Protected>
             </Stack>
+            <DialogHost />
           </ThemeProvider>
         </KeyboardProvider>
       </SafeAreaProvider>

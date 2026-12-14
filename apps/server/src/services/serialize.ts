@@ -1,3 +1,4 @@
+import { filterBlockedSenders, latestVisibleMessage, SENDER_NOT_BLOCKED } from "./blocks";
 import type {
   ActorRef,
   Agent,
@@ -103,7 +104,7 @@ export class Loader {
       };
       byMessage.set(r.message_id, [...(byMessage.get(r.message_id) ?? []), entry]);
     }
-    return rows.map((row) => toMessage(row, media, byMessage.get(row.id) ?? []));
+    return rows.map((row) => toMessage(row, media, byMessage.get(row.id) ?? [], this.viewer));
   }
 
   async message(row: MessageRow): Promise<Message> {
@@ -114,13 +115,14 @@ export class Loader {
     if (rows.length === 0) return [];
     const ids = list(rows.map((r) => r.id));
     const lastIds = rows.map((r) => r.last_message_id).filter((id): id is string => !!id);
+    const visibleLast = new Map<string, string | null>();
     const [participants, lastRows, unread] = await Promise.all([
       all<ParticipantRow>(
         this.db,
         `SELECT * FROM participants WHERE conversation_id IN ${IN_LIST} AND left_at IS NULL ORDER BY joined_at`,
         ids,
       ),
-      lastIds.length ? all<MessageRow>(this.db, `SELECT * FROM messages WHERE id IN ${IN_LIST}`, list(lastIds)) : [],
+      lastIds.length ? all<MessageRow>(this.db, `SELECT * FROM messages WHERE id IN ${IN_LIST}`, list(lastIds)) : ([] as MessageRow[]),
       all<{ conversation_id: string; n: number }>(
         this.db,
         `SELECT m.conversation_id, COUNT(*) AS n
@@ -131,14 +133,27 @@ export class Loader {
             AND NOT (m.sender_kind = ? AND m.sender_id = ?)
             AND m.unsent_at IS NULL
             AND (p.hidden_before IS NULL OR m.created_at > p.hidden_before)
+            AND ${SENDER_NOT_BLOCKED}
           GROUP BY m.conversation_id`,
         this.viewer.kind,
         this.viewer.id,
         ids,
         this.viewer.kind,
         this.viewer.id,
+        this.viewer.id,
       ),
     ]);
+    // A preview never shows someone the viewer blocked: use their newest visible message instead.
+    if (this.viewer.kind === "user" && lastRows.length) {
+      const visible = new Set((await filterBlockedSenders(this.ctx.env, this.viewer.id, lastRows)).map((r) => r.id));
+      for (const [i, row] of lastRows.entries()) {
+        if (visible.has(row.id)) continue;
+        const fallback = await latestVisibleMessage(this.ctx.env, this.viewer.id, row.conversation_id);
+        const conversation = rows.find((r) => r.id === row.conversation_id);
+        if (conversation) visibleLast.set(conversation.id, fallback?.id ?? null);
+        if (fallback) lastRows[i] = fallback;
+      }
+    }
     const [profiles, photos, lastMessages] = await Promise.all([
       this.profiles(participants.map((p) => ({ kind: p.kind, id: p.participant_id }))),
       this.media(rows.map((r) => r.photo_media_id).filter((id): id is string => !!id)),
@@ -150,7 +165,8 @@ export class Loader {
     return rows.map((row) => {
       const members = participants.filter((p) => p.conversation_id === row.id);
       const mine = members.find((p) => p.kind === this.viewer.kind && p.participant_id === this.viewer.id);
-      const last = row.last_message_id ? (lastById.get(row.last_message_id) ?? null) : null;
+      const lastId = visibleLast.has(row.id) ? visibleLast.get(row.id) : row.last_message_id;
+      const last = lastId ? (lastById.get(lastId) ?? null) : null;
       const hidden = mine?.hidden_before && last && last.created_at <= mine.hidden_before;
       return {
         id: row.id,
@@ -228,7 +244,14 @@ function deletedAgent(id: string): Agent {
   };
 }
 
-export function toMessage(row: MessageRow, media: Map<string, Media>, reactions: Reaction[]): Message {
+export function toMessage(
+  row: MessageRow,
+  media: Map<string, Media>,
+  reactions: Reaction[],
+  viewer?: Viewer,
+): Message {
+  // Metadata is the sender's own bookkeeping: nobody else sees it.
+  const ownMessage = viewer?.kind === row.sender_kind && viewer.id === row.sender_id;
   const unsent = row.unsent_at !== null;
   return {
     id: row.id,
@@ -243,7 +266,7 @@ export function toMessage(row: MessageRow, media: Map<string, Media>, reactions:
     mentions: JSON.parse(row.mentions) as ActorRef[],
     reactions: unsent ? [] : reactions,
     client_id: row.client_id,
-    metadata: row.metadata ? (JSON.parse(row.metadata) as Record<string, unknown>) : null,
+    metadata: ownMessage && row.metadata ? (JSON.parse(row.metadata) as Record<string, unknown>) : null,
     streaming: row.streaming === 1,
     edited_at: row.edited_at,
     unsent_at: row.unsent_at,

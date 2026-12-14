@@ -3,6 +3,7 @@ import { Hono } from "hono";
 import type { AppEnv } from "../env";
 import { ctxOf, principalOf } from "../lib/context";
 import { notFound, parseBody } from "../lib/http";
+import { isBlocking } from "../services/blocks";
 import { accessConversation, openConversation, resolveParticipant } from "../services/conversations";
 import { fanoutConversation } from "../services/fanout";
 import { editMessage, react, sendMessage, unreact, unsendMessage } from "../services/messages";
@@ -54,6 +55,9 @@ messages.get("/:id", async (c) => {
   if (!row) throw notFound("That message");
   const { me } = await accessConversation(c.env, principal, row.conversation_id);
   if (me.hidden_before && row.created_at <= me.hidden_before) throw notFound("That message");
+  if (principal.kind === "user" && (await isBlocking(c.env, principal.id, { kind: row.sender_kind, id: row.sender_id }))) {
+    throw notFound("That message");
+  }
   return c.json(await new Loader(ctxOf(c), principal).message(row));
 });
 

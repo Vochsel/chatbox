@@ -84,18 +84,39 @@ async function storeCode(env: Env, phone: string, code: string) {
 }
 
 async function checkStoredCode(env: Env, phone: string, code: string): Promise<boolean> {
-  const row = await first<{ code_hash: string; attempts: number; expires_at: string }>(
+  // Count the attempt and read the code in one statement, so parallel guesses can't share a check.
+  const row = await first<{ code_hash: string }>(
     env.DB,
-    "SELECT code_hash, attempts, expires_at FROM otp_codes WHERE phone = ?",
+    "UPDATE otp_codes SET attempts = attempts + 1 WHERE phone = ? AND attempts < ? AND expires_at > ? RETURNING code_hash",
     phone,
+    MAX_CHECKS,
+    new Date().toISOString(),
   );
-  if (!row || row.expires_at < new Date().toISOString() || row.attempts >= MAX_CHECKS) return false;
-  if (timingSafeEqual(row.code_hash, await sha256(`${phone}:${code}`))) {
-    await run(env.DB, "DELETE FROM otp_codes WHERE phone = ?", phone);
-    return true;
+  if (!row) return false;
+  if (!timingSafeEqual(row.code_hash, await sha256(`${phone}:${code}`))) return false;
+  await run(env.DB, "DELETE FROM otp_codes WHERE phone = ?", phone);
+  return true;
+}
+
+const FAILURES_PER_PHONE = 10; // per 15 minutes
+const FAILURES_PER_IP = 50; // per hour
+
+/** Throws 429 after too many wrong codes for a number, or from an address. */
+export async function limitOtpGuesses(env: Env, phone: string, ip: string | null): Promise<void> {
+  const quarterHourAgo = new Date(Date.now() - 15 * 60_000).toISOString();
+  const hourAgo = new Date(Date.now() - 3_600_000).toISOString();
+  const [byPhone, byIp] = await Promise.all([
+    first<{ n: number }>(env.DB, "SELECT COUNT(*) AS n FROM otp_failures WHERE phone = ? AND created_at > ?", phone, quarterHourAgo),
+    ip ? first<{ n: number }>(env.DB, "SELECT COUNT(*) AS n FROM otp_failures WHERE ip = ? AND created_at > ?", ip, hourAgo) : null,
+  ]);
+  if ((byPhone?.n ?? 0) >= FAILURES_PER_PHONE || (byIp?.n ?? 0) >= FAILURES_PER_IP) {
+    throw tooMany("Too many wrong codes. Wait a few minutes and request a new one.");
   }
-  await run(env.DB, "UPDATE otp_codes SET attempts = attempts + 1 WHERE phone = ?", phone);
-  return false;
+}
+
+export async function recordOtpFailure(env: Env, phone: string, ip: string | null): Promise<void> {
+  await run(env.DB, "INSERT INTO otp_failures (phone, ip, created_at) VALUES (?, ?, ?)", phone, ip, new Date().toISOString());
+  await run(env.DB, "DELETE FROM otp_failures WHERE created_at < ?", new Date(Date.now() - 86_400_000).toISOString());
 }
 
 /** "+15555550100:123456,+15555550101:654321": fixed codes for App Review and QA. */

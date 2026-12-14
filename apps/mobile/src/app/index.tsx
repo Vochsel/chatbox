@@ -1,7 +1,7 @@
 import type { Conversation } from "@chatbox/protocol";
 import { router, Stack } from "expo-router";
 import { useCallback, useMemo, useState } from "react";
-import { Alert, FlatList, Platform, Pressable, RefreshControl, StyleSheet, Text, TextInput, View } from "react-native";
+import { FlatList, Platform, Pressable, RefreshControl, StyleSheet, Text, TextInput, View } from "react-native";
 import { ConversationAvatar } from "../components/Avatar";
 import { ConversationRow } from "../components/ConversationRow";
 import { Icon } from "../components/Icon";
@@ -11,6 +11,7 @@ import { conversationTitle, messagePreview } from "../lib/format";
 import { connection } from "../lib/realtime";
 import { useMe } from "../lib/session";
 import { useTheme } from "../theme";
+import { confirm } from "../lib/dialogs";
 
 const FOREVER = "9999-12-31T23:59:59.000Z";
 
@@ -61,11 +62,7 @@ export default function Messages() {
       removeConversation(c.id);
       await api.conversations.hide(c.id).catch(() => upsertConversation(c));
     };
-    if (Platform.OS === "web") return void doIt();
-    Alert.alert("Delete Conversation?", "This conversation will be deleted from this account.", [
-      { text: "Cancel", style: "cancel" },
-      { text: "Delete", style: "destructive", onPress: () => void doIt() },
-    ]);
+    confirm("Delete Conversation?", "This conversation will be deleted from this account.", "Delete", () => void doIt());
   }, []);
 
   const refresh = async () => {

@@ -85,7 +85,7 @@ describe("Chatbox client", () => {
     const bytes = new Uint8Array([1, 2, 3]);
     await chatbox.media.upload(bytes, {
       contentType: "audio/mp4",
-      filename: "voice.m4a",
+      filename: "voix café.m4a",
       durationMs: 4200.4,
       voiceNote: true,
       waveform: [0, 0.5, 1.2],
@@ -95,7 +95,7 @@ describe("Chatbox client", () => {
       url: "https://chat.example/v1/media",
       headers: {
         "content-type": "audio/mp4",
-        "x-filename": "voice.m4a",
+        "x-filename": "voix%20caf%C3%A9.m4a",
         "x-duration-ms": "4200",
         "x-voice-note": "1",
         "x-waveform": "0.000,0.500,1.000",
@@ -152,5 +152,28 @@ describe("Chatbox client", () => {
     expect(() => stream.append("more")).toThrow(/already done/);
     await vi.advanceTimersByTimeAsync(1000);
     expect(calls).toHaveLength(4);
+  });
+
+  it("unsends a stream that ends empty, and lets done() be retried", async () => {
+    let failNext = false;
+    const { calls, fetch } = mockFetch((call) => {
+      if (failNext && call.method === "PATCH") {
+        failNext = false;
+        return Response.json({ error: { code: "unavailable", message: "Try again." } }, { status: 503 });
+      }
+      return message("msg_s", (call.body as { text?: string } | undefined)?.text ?? "");
+    });
+    const chatbox = new Chatbox({ apiKey: "k", baseUrl: "https://c", fetch });
+
+    const empty = await chatbox.stream("cnv_1");
+    await empty.done("  ");
+    expect(calls.at(-1)).toMatchObject({ method: "DELETE", url: "https://c/v1/messages/msg_s" });
+
+    const retried = await chatbox.stream("cnv_1");
+    failNext = true;
+    await expect(retried.done("Hi")).rejects.toBeInstanceOf(ChatboxError);
+    const final = await retried.done();
+    expect(final.text).toBe("Hi");
+    expect(calls.at(-1)!.body).toEqual({ text: "Hi", done: true });
   });
 });

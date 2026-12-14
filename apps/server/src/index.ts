@@ -10,6 +10,7 @@ import { contacts, me } from "./routes/me";
 import { media, mediaRaw } from "./routes/media";
 import { messages } from "./routes/messages";
 import { realtime } from "./routes/realtime";
+import { reports } from "./routes/reports";
 import { unfurl } from "./routes/unfurl";
 
 export { AgentOutbox } from "./do/agent-outbox";
@@ -36,6 +37,7 @@ app.route("/v1/conversations", conversations);
 app.route("/v1/messages", messages);
 app.route("/v1/media", media);
 app.route("/v1/unfurl", unfurl);
+app.route("/v1/reports", reports);
 
 app.notFound((c) => c.json({ error: { code: "not_found", message: "No such endpoint." } }, 404));
 

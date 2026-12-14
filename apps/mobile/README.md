@@ -48,6 +48,9 @@ For the web: `npx expo start --web`.
 | `EAS_PROJECT_ID` | From `eas init`. Push notifications need it. |
 | `APPLE_TEAM_ID` | Signs the widget extension alongside the app. |
 | `GOOGLE_SERVICES_JSON` | Path to `google-services.json`, for Android push (FCM). |
+| `EXPO_PUBLIC_TERMS_URL` | Your terms of use. Shown at sign-in and in Settings; App Review expects terms that forbid abuse. |
+| `EXPO_PUBLIC_PRIVACY_URL` | Your privacy policy. Shown at sign-in and in Settings. |
+| `EXPO_PUBLIC_SUPPORT_URL` | Help & Support in Settings. |
 
 Build with EAS: `eas build --profile development` (or `preview`, `production`).
 Set `EXPO_PUBLIC_API_URL` for `preview` and `production` in `eas.json` first.

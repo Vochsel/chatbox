@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import type { AppEnv } from "../env";
 import { ctxOf, principalOf } from "../lib/context";
 import { badRequest, HttpError, notFound } from "../lib/http";
-import { MAX_UPLOAD_BYTES, storeMedia, toMedia, verifyMediaSignature } from "../services/media";
+import { canSeeMedia, decodeHeader, MAX_UPLOAD_BYTES, storeMedia, toMedia, verifyMediaSignature } from "../services/media";
 import { first, type MediaRow } from "../services/rows";
 
 export const media = new Hono<AppEnv>();
@@ -25,7 +25,7 @@ media.post("/", async (c) => {
   const filename = c.req.header("x-filename");
   const row = await storeMedia(c.env, principalOf(c), length > 0 ? body : await c.req.arrayBuffer(), {
     contentType,
-    filename: filename ? decodeURIComponent(filename) : null,
+    filename: filename ? decodeHeader(filename) : null,
     width: number("x-width"),
     height: number("x-height"),
     durationMs: number("x-duration-ms"),
@@ -44,7 +44,7 @@ media.post("/", async (c) => {
 
 media.get("/:id", async (c) => {
   const row = await first<MediaRow>(c.env.DB, "SELECT * FROM media WHERE id = ?", c.req.param("id"));
-  if (!row) throw notFound("That file");
+  if (!row || !(await canSeeMedia(c.env, principalOf(c), row))) throw notFound("That file");
   return c.json(await toMedia(ctxOf(c), row));
 });
 
@@ -67,10 +67,12 @@ mediaRaw.get("/:id/raw", async (c) => {
   headers.set("cache-control", "private, max-age=604800, immutable");
   if (!("body" in object)) return new Response(null, { status: 304, headers });
 
-  const range = object.range as { offset?: number; length?: number } | undefined;
+  const range = object.range as { offset?: number; length?: number; suffix?: number } | undefined;
   if (range && c.req.header("range")) {
-    const offset = range.offset ?? 0;
-    const length = range.length ?? object.size - offset;
+    // "bytes=-N" comes back as { suffix: N }: the last N bytes.
+    const suffix = range.suffix !== undefined ? Math.min(range.suffix, object.size) : undefined;
+    const offset = suffix !== undefined ? object.size - suffix : (range.offset ?? 0);
+    const length = suffix ?? range.length ?? object.size - offset;
     headers.set("content-range", `bytes ${offset}-${offset + length - 1}/${object.size}`);
     headers.set("content-length", String(length));
     return new Response(object.body, { status: 206, headers });

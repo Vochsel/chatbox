@@ -6,6 +6,8 @@ import { fanoutTyping, type Presence } from "../services/fanout";
 
 type SocketState = {
   userId: string;
+  /** The sign-in session the socket was opened with, so signing out can close it. */
+  sessionId: string | null;
   active: boolean;
   viewing: string | null;
   /** Last time the client told us anything (ms). */
@@ -28,12 +30,13 @@ export class UserHub extends DurableObject<Env> {
 
   override async fetch(request: Request): Promise<Response> {
     const userId = request.headers.get("x-chatbox-user");
+    const sessionId = request.headers.get("x-chatbox-session");
     if (request.headers.get("upgrade")?.toLowerCase() !== "websocket" || !userId) {
       return new Response("Expected a WebSocket upgrade.", { status: 426 });
     }
     const { 0: client, 1: server } = new WebSocketPair();
     this.ctx.acceptWebSocket(server);
-    server.serializeAttachment({ userId, active: true, viewing: null, seen: Date.now() } satisfies SocketState);
+    server.serializeAttachment({ userId, sessionId, active: true, viewing: null, seen: Date.now() } satisfies SocketState);
     server.send(JSON.stringify({ type: "ready", user_id: userId } satisfies RealtimeEvent));
     return new Response(null, { status: 101, webSocket: client });
   }
@@ -66,6 +69,19 @@ export class UserHub extends DurableObject<Env> {
       ws.close(code, reason);
     } catch {
       // Already closed.
+    }
+  }
+
+  /** Close the sockets of a session that ended (all of them for null), e.g. on sign-out. */
+  async closeSessions(sessionId: string | null): Promise<void> {
+    for (const ws of this.ctx.getWebSockets()) {
+      const state = ws.deserializeAttachment() as SocketState | null;
+      if (sessionId !== null && state?.sessionId !== sessionId) continue;
+      try {
+        ws.close(4001, "Signed out");
+      } catch {
+        // Already closed.
+      }
     }
   }
 

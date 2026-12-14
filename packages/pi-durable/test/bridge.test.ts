@@ -1,4 +1,4 @@
-import { SIGNATURE_HEADER } from "@chatbox/protocol";
+import { SIGNATURE_HEADER } from "@chatbox/sdk";
 import { signWebhook } from "@chatbox/sdk";
 import type { PiHarness, PiOperationResult } from "agents/harness/pi";
 import { describe, expect, it, vi } from "vitest";
@@ -59,9 +59,15 @@ function setup(result: Partial<PiOperationResult> = { status: "done", text: "893
     ),
   };
   const calls: { method: string; path: string; body: unknown }[] = [];
+  let failPosts = typeof options.failPosts === "number" ? options.failPosts : 0;
   const fetch = vi.fn(async (url: RequestInfo | URL, init: RequestInit = {}) => {
     const body = typeof init.body === "string" ? JSON.parse(init.body) : undefined;
-    calls.push({ method: init.method ?? "GET", path: new URL(String(url)).pathname, body });
+    const path = new URL(String(url)).pathname;
+    calls.push({ method: init.method ?? "GET", path, body });
+    if (path.endsWith("/messages") && failPosts > 0) {
+      failPosts--;
+      return Response.json({ error: { code: "unavailable", message: "Busy" } }, { status: 503 });
+    }
     return Response.json({ id: "msg_reply", text: body?.text ?? null });
   }) as unknown as typeof globalThis.fetch;
   const storage = new MemoryStorage();
@@ -159,6 +165,33 @@ describe("ChatboxPiBridge", () => {
     await t.settled();
     expect(t.harness.wait).toHaveBeenCalledTimes(1);
     expect(t.calls.filter((c) => c.path.endsWith("/messages"))).toHaveLength(1);
+  });
+
+  it("answers a steered run once, even when its operations settle together", async () => {
+    const t = setup({}, { manual: true, typing: false, markRead: false, whenBusy: "steer" });
+    await t.bridge.receive(event("evt_a") as never);
+    await t.bridge.receive(event("evt_b") as never);
+    await vi.waitFor(() => expect(t.waits.size).toBe(2));
+    for (const id of ["evt_a", "evt_b"]) t.waits.get(id)!({ operationId: id, session: "s1", status: "done", text: "Both done." });
+    await t.settled();
+    expect(t.calls.filter((c) => c.path.endsWith("/messages"))).toHaveLength(1);
+    expect([...t.storage.map.keys()].some((k) => k.startsWith("chatbox:pending:"))).toBe(false);
+  });
+
+  it("retries posting an answer when the server is busy", async () => {
+    const t = setup(undefined, { typing: false, markRead: false, failPosts: 1 });
+    await t.bridge.receive(event() as never);
+    await t.settled();
+    const posts = t.calls.filter((c) => c.path.endsWith("/messages"));
+    expect(posts).toHaveLength(2);
+    expect(posts[1]!.body).toEqual({ text: "893", client_id: "pi:evt_1" });
+    expect(t.storage.map.has("chatbox:pending:evt_1")).toBe(false);
+  });
+
+  it("ignores a reply that is still streaming", async () => {
+    const t = setup();
+    await t.bridge.receive(event("evt_s", { message: { id: "msg_s", text: "", attachments: [], streaming: true } }) as never);
+    expect(t.harness.submit).not.toHaveBeenCalled();
   });
 
   it("ignores its own messages and rejects bad signatures", async () => {

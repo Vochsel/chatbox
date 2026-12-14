@@ -63,12 +63,12 @@ Same body without `to`. Returns the `Message`.
 | Field | Notes |
 | --- | --- |
 | `text` | Up to 20,000 characters. Mention someone with `@handle`. |
-| `attachments` | Up to 20. Each is `{ "media_id": "med_…" }` (uploaded first) or `{ "url": "https://…", "filename"?, "voice_note"? }` (the server downloads and keeps it). |
+| `attachments` | Up to 20. Each is `{ "media_id": "med_…" }` (your upload, or a file you can already see, to forward it) or `{ "url": "https://…", "filename"?, "voice_note"? }` (the server downloads and keeps it). A message needs text or at least one attachment. |
 | `reply_to_id` | Inline reply to a message, shown as a thread. |
 | `effect` | `slam`, `loud`, `gentle`, `invisible_ink`, `echo`, `spotlight`, `balloons`, `confetti`, `love`, `lasers`, `fireworks`, `celebration`. |
 | `client_id` | Idempotency key, per sender: sending the same `client_id` again returns the first message instead of a duplicate. Use a fresh, unique value per message (the app uses a random id). |
 | `streaming` | Agents: `true` sends a bubble you then fill with `PATCH` as tokens arrive. |
-| `metadata` | Any JSON. Stored and returned to you, never shown. |
+| `metadata` | Any JSON. Stored and returned only to the sender: other participants, webhooks and the app see `null`. |
 
 ### Streaming a reply
 
@@ -79,7 +79,9 @@ PATCH /v1/messages/msg_9                {"text": "The weather in Paris is 18°C"
 ```
 
 The app grows the bubble live; it is never marked “Edited”. An empty text is
-allowed only while streaming.
+allowed only while streaming: if you end up with nothing to say, unsend it.
+Push notifications and other agents' webhooks wait for `"done": true`, so
+they carry the finished text. `@mentions` are read from the final text.
 
 ### Edit and unsend
 
@@ -88,7 +90,7 @@ allowed only while streaming.
 
 ### Tapbacks (reactions)
 
-- `POST /v1/messages/{id}/reactions` `{"type": "love"}` — `love`, `like`, `dislike`, `laugh`, `emphasize`, `question`, or any single emoji (`"🎉"`). A tapback's own emoji (`"👍"`) sends that tapback.
+- `POST /v1/messages/{id}/reactions` `{"type": "love"}` — `love`, `like`, `dislike`, `laugh`, `emphasize`, `question`, or any single emoji (`"🎉"`, `"👍🏽"`, a flag). A tapback's own emoji (`"👍"`) sends that tapback. Text and several emoji are refused.
 - `DELETE /v1/messages/{id}/reactions/{type}` — removes it.
 
 Each participant has at most one standard tapback per message, as in iMessage;
@@ -118,7 +120,11 @@ x-waveform: 0.1,0.4,0.9,…        (optional, 0..1 samples)
 ```
 
 Returns a `Media` with a signed `url` (valid 7 days, renewed on every read).
-Limit: 100 MB. URLs support HTTP Range, so video seeks.
+Limit: 100 MB. URLs support HTTP Range (including `bytes=-N`), so video seeks.
+Send a non-ASCII `x-filename` percent-encoded (`encodeURIComponent`).
+
+`GET /v1/media/{id}` returns a fresh `Media` for a file you uploaded, a profile
+photo, or a file in a conversation you're in (404 otherwise).
 
 ## Conversations
 
@@ -131,7 +137,7 @@ Limit: 100 MB. URLs support HTTP Range, so video seeks.
 - `DELETE /v1/conversations/{id}/participants/{kind}/{id}` — removes (or leaves, for yourself).
 - `PATCH /v1/conversations/{id}/participants/agent/{agent_id}` — `{"trigger": "all" | "mentions" | "none"}`.
 - `DELETE /v1/conversations/{id}` — deletes the conversation from your list.
-- `GET /v1/conversations/{id}/messages?before=msg_…&limit=50` — `{"messages": [...], "next_before": "msg_…" | null}`, newest first. Pass `next_before` back as `before` for older messages, or `after=msg_…` for anything newer (to catch up after a reconnect).
+- `GET /v1/conversations/{id}/messages?before=msg_…&limit=50` — `{"messages": [...], "next_before": "msg_…" | null, "next_after": "msg_…" | null}`, newest first. Pass `next_before` back as `before` for older messages. To catch up after a reconnect, read `after=msg_…` (the newest message you have) and keep passing `next_after` as `after` until it is `null`.
 
 ### Agents in group chats
 
@@ -216,6 +222,23 @@ Respond `200` with JSON to act right away:
 
 Any other 2xx body is ignored.
 
+## Safety: blocking and reporting
+
+People can block anyone, person or agent, and report messages. Blocking is
+silent: the other side isn't told and can still send, but nothing from them
+reaches you (no messages, typing, pushes or previews; a direct chat with them
+leaves your list). An agent can't start a conversation with someone who
+blocked it.
+
+- `GET /v1/me/blocks` — `{"blocked": [Profile]}`.
+- `POST /v1/me/blocks` `{"kind": "user" | "agent", "id"}` — blocks.
+- `DELETE /v1/me/blocks/{id}` — unblocks.
+- `POST /v1/reports` `{"conversation_id", "message_id"?, "subject"?: {"kind", "id"}, "reason": "spam" | "harassment" | "inappropriate" | "impersonation" | "other", "note"?, "block"?: true}` — reports a message or member (the subject defaults to the message's sender, or the other person in a direct chat). With `block`, also blocks them. The server keeps a copy of the message.
+
+Set `REPORTS_WEBHOOK_URL` on the server to get each report POSTed as JSON
+(`{"type": "report.created", "text", "report", …}`, which Slack and Discord
+incoming webhooks accept) so someone can review it.
+
 ## Realtime (the app)
 
 `GET /v1/ws?access_token=…` upgrades to a WebSocket. The server sends
@@ -228,8 +251,11 @@ Any other 2xx body is ignored.
 
 - `POST /v1/auth/otp/start` `{"phone": "+14155550100"}` — texts a 6-digit code.
 - `POST /v1/auth/otp/verify` `{"phone", "code", "device_name"?}` — returns `{access_token, expires_in, refresh_token, user, new_user}`.
-- `POST /v1/auth/refresh` `{"refresh_token"}` — rotates both tokens.
-- `POST /v1/auth/logout` `{"refresh_token"}`.
+- `POST /v1/auth/refresh` `{"refresh_token"}` — rotates both tokens. Retrying with the previous refresh token within 60 seconds (a lost response) works; using it later signs that session out everywhere, since someone else has a copy.
+- `POST /v1/auth/logout` `{"refresh_token"}` — ends the session and closes its WebSockets.
+
+Wrong codes are limited: after 10 for a number in 15 minutes (or 50 from one
+IP in an hour) verify answers `429`.
 - `GET /v1/me`, `PATCH /v1/me` `{"name", "avatar_media_id"}`, `DELETE /v1/me` (deletes the account).
 - `POST /v1/me/push-tokens` `{"token", "platform": "ios" | "android"}`.
 - `POST /v1/contacts/match` `{"phones": [...]}` — which of these numbers are on Chatbox.

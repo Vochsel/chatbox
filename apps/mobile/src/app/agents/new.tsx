@@ -1,12 +1,13 @@
 import type { AgentCredentials, OwnedAgent } from "@chatbox/protocol";
 import { router, Stack } from "expo-router";
 import { useState } from "react";
-import { Alert, Pressable, ScrollView, Text } from "react-native";
+import { Pressable, ScrollView, Text } from "react-native";
 import { AgentForm, type AgentFields } from "../../components/AgentForm";
 import { CredentialsCard } from "../../components/Credentials";
 import { Row, Section } from "../../components/Grouped";
-import { api, ApiError } from "../../lib/api";
+import { api } from "../../lib/api";
 import { useTheme } from "../../theme";
+import { alertError } from "../../lib/dialogs";
 
 export default function NewAgent() {
   const theme = useTheme();
@@ -36,7 +37,7 @@ export default function NewAgent() {
         }),
       );
     } catch (e) {
-      Alert.alert("Couldn't create the agent", e instanceof ApiError ? e.message : String(e));
+      alertError("Couldn't create the agent", e);
     } finally {
       setBusy(false);
     }
