@@ -20,6 +20,7 @@ import { useTheme } from "../theme";
 import { Avatar } from "./Avatar";
 import { BUBBLE_EFFECTS, SCREEN_EFFECTS } from "./Effects";
 import { Icon, type IconName } from "./Icon";
+import { VideoPoster } from "./VideoPoster";
 import { Waveform } from "./VoiceNote";
 import { alertError, permissionOff } from "../lib/dialogs";
 
@@ -227,16 +228,13 @@ export function Composer({
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tray}>
                 {files.map((file, i) => (
                   <View key={file.uri + i} style={styles.thumbWrap}>
-                    {file.kind === "image" || (file.kind === "video" && Platform.OS !== "ios") ? (
+                    {file.kind === "image" ? (
                       <Image source={{ uri: file.uri }} style={styles.thumb} contentFit="cover" />
                     ) : file.kind === "video" ? (
-                      // iOS can't draw a frame from a video file here: show a tile instead.
-                      <View style={[styles.thumb, styles.fileThumb, { backgroundColor: "#1C1C1E" }]}>
-                        <Icon name="play" size={22} color="#FFFFFF" />
-                        {file.durationMs ? (
-                          <Text style={[styles.fileThumbName, { color: "#FFFFFF" }]}>{formatDuration(file.durationMs)}</Text>
-                        ) : null}
-                      </View>
+                      <VideoPoster uri={file.uri} style={styles.thumb}>
+                        <Icon name="play" size={20} color="#FFFFFF" />
+                        {file.durationMs ? <Text style={styles.trayDuration}>{formatDuration(file.durationMs)}</Text> : null}
+                      </VideoPoster>
                     ) : (
                       <View style={[styles.thumb, styles.fileThumb, { backgroundColor: theme.fill }]}>
                         <Icon name="file" size={22} color={theme.secondaryLabel} />
@@ -497,6 +495,16 @@ const styles = StyleSheet.create({
   thumb: { width: 76, height: 76, borderRadius: 12 },
   fileThumb: { alignItems: "center", justifyContent: "center", padding: 6, gap: 4 },
   fileThumbName: { fontSize: 10, textAlign: "center" },
+  trayDuration: {
+    position: "absolute",
+    right: 6,
+    bottom: 4,
+    color: "#FFFFFF",
+    fontSize: 10,
+    fontWeight: "600",
+    textShadowColor: "#0008",
+    textShadowRadius: 2,
+  },
   remove: { position: "absolute", top: 3, right: 3, backgroundColor: "#FFFFFFCC", borderRadius: 10 },
   menu: {
     position: "absolute",

@@ -62,8 +62,14 @@ export function fromPickerAsset(asset: ImagePickerAsset): LocalFile {
     size: asset.fileSize,
     width: asset.width || undefined,
     height: asset.height || undefined,
-    durationMs: asset.duration ? Math.round(asset.duration) : undefined,
+    durationMs: pickedDurationMs(asset.duration),
   };
+}
+
+function pickedDurationMs(duration: number | null | undefined): number | undefined {
+  if (!duration || !Number.isFinite(duration)) return undefined;
+  // The web picker reports a <video>'s duration as is, in seconds; elsewhere it is milliseconds.
+  return Math.round(Platform.OS === "web" ? duration * 1000 : duration);
 }
 
 export function fromDocument(asset: DocumentPickerAsset): LocalFile {

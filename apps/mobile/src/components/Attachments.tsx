@@ -1,13 +1,13 @@
 import type { Media } from "@chatbox/protocol";
 import { Image } from "expo-image";
 import { router } from "expo-router";
-import { useVideoPlayer, VideoView } from "expo-video";
 import * as WebBrowser from "expo-web-browser";
 import { Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { formatBytes, formatDuration } from "../lib/format";
 import { metrics, useTheme } from "../theme";
 import { Bubble } from "./Bubble";
 import { Icon } from "./Icon";
+import { VideoPoster } from "./VideoPoster";
 import { VoiceNote } from "./VoiceNote";
 
 function fitted(media: Media, maxWidth: number, maxHeight = 320) {
@@ -49,24 +49,18 @@ export function ImageAttachment({ media, uploading }: { media: Media; uploading?
 export function VideoAttachment({ media, uploading }: { media: Media; uploading?: boolean }) {
   const { width: screen } = useWindowDimensions();
   const size = fitted(media, Math.min(screen * 0.66, 280));
-  const player = useVideoPlayer(media.url, (p) => {
-    p.muted = true;
-  });
   return (
-    <Pressable onPress={() => !uploading && openViewer(media)} style={[styles.media, size, styles.video]}>
-      <VideoView
-        player={player}
-        style={StyleSheet.absoluteFill}
-        contentFit="cover"
-        nativeControls={false}
-        pointerEvents="none"
-        // A TextureView clips to the rounded bubble and scrolls with the list on Android.
-        surfaceType="textureView"
-      />
-      <View style={styles.playBadge}>
-        <Icon name="play" size={22} color="#FFFFFF" />
-      </View>
-      {media.duration_ms ? <Text style={styles.duration}>{formatDuration(media.duration_ms)}</Text> : null}
+    <Pressable
+      onPress={() => !uploading && openViewer(media)}
+      accessibilityRole="button"
+      accessibilityLabel={media.duration_ms ? `Video, ${formatDuration(media.duration_ms)}` : "Video"}
+    >
+      <VideoPoster uri={media.url} style={[styles.media, size, { opacity: uploading ? 0.6 : 1 }]}>
+        <View style={styles.playBadge}>
+          <Icon name="play" size={22} color="#FFFFFF" />
+        </View>
+        {media.duration_ms ? <Text style={styles.duration}>{formatDuration(media.duration_ms)}</Text> : null}
+      </VideoPoster>
     </Pressable>
   );
 }
@@ -112,7 +106,6 @@ export function Attachment({
 
 const styles = StyleSheet.create({
   media: { borderRadius: metrics.bubbleRadius, overflow: "hidden" },
-  video: { backgroundColor: "#000", alignItems: "center", justifyContent: "center" },
   playBadge: {
     width: 48,
     height: 48,
