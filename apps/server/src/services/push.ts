@@ -1,4 +1,4 @@
-import { SENDER_NOT_BLOCKED } from "./blocks";
+import { MESSAGE_VISIBLE } from "./blocks";
 import type { Env } from "../env";
 import { all, run } from "./rows";
 
@@ -75,7 +75,7 @@ export async function unreadTotal(env: Env, userId: string): Promise<number> {
         AND NOT (m.sender_kind = 'user' AND m.sender_id = ?)
         AND m.unsent_at IS NULL
         AND (p.hidden_before IS NULL OR m.created_at > p.hidden_before)
-        AND ${SENDER_NOT_BLOCKED}`,
+        AND ${MESSAGE_VISIBLE}`,
     userId,
     userId,
     userId,

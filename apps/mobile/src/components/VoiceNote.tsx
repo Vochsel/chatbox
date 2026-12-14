@@ -84,7 +84,13 @@ export function VoiceNote({ media, mine, tail }: { media: Media; mine: boolean; 
   const dim = mine ? "#FFFFFF66" : theme.dark ? "#FFFFFF55" : "#00000040";
   return (
     <Bubble color={mine ? theme.sentBubble : theme.receivedBubble} mine={mine} tail={tail} style={styles.bubble}>
-      <Pressable onPress={() => void toggle()} hitSlop={10} style={styles.button}>
+      <Pressable
+        onPress={() => void toggle()}
+        hitSlop={10}
+        style={styles.button}
+        accessibilityRole="button"
+        accessibilityLabel={status.playing ? "Pause audio message" : "Play audio message"}
+      >
         <Icon name={status.playing ? "pause" : "play"} size={20} color={fg} />
       </Pressable>
       <Waveform samples={samples} progress={progress} color={fg} dim={dim} />

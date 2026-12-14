@@ -1,4 +1,4 @@
-import { ActionSheetIOS, Alert, Platform } from "react-native";
+import { ActionSheetIOS, Alert, Linking, Platform } from "react-native";
 import { createStore } from "./store";
 
 /**
@@ -39,6 +39,14 @@ export function alert(title: string, message?: string, buttons: DialogButton[] =
 /** Shows an error the way the app's alerts do: what failed, then why. */
 export function alertError(title: string, error: unknown) {
   alert(title, error instanceof Error ? error.message : String(error));
+}
+
+/** A permission was turned off: explain, and offer to open the app's settings. */
+export function permissionOff(title: string, message: string) {
+  alert(title, message, [
+    { label: "Not Now", style: "cancel" },
+    { label: "Open Settings", onPress: () => void Linking.openSettings().catch(() => {}) },
+  ]);
 }
 
 /** "Delete Conversation?" with Cancel and a red action. */

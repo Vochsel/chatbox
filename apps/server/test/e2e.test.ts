@@ -573,11 +573,20 @@ describe("Chatbox API", () => {
     ).toBe(403);
     expect(await status(api(bob, "POST", "/v1/reports", { conversation_id: group.id, reason: "spam" }))).toBe(404);
 
-    // Unblocking brings the direct chat back.
+    // Unblocking brings the direct chat back, with what came before the block,
+    // but what Frank sent while blocked never arrives.
     const after = await api<{ blocked: unknown[] }>(erin, "DELETE", `/v1/me/blocks/${frank.session.user.id}`);
     expect(after.blocked).toEqual([]);
     list = await api<{ conversations: Conversation[] }>(erin, "GET", "/v1/conversations");
-    expect(list.conversations.some((c) => c.id === direct.id)).toBe(true);
+    const directForErin = list.conversations.find((c) => c.id === direct.id);
+    expect(directForErin?.last_message?.text).toBe("hi erin");
+    const directPage = await api<{ messages: Message[] }>(erin, "GET", `/v1/conversations/${direct.id}/messages`);
+    expect(directPage.messages.map((m) => m.text)).toEqual(["hi erin"]);
+    const groupPage = await api<{ messages: Message[] }>(erin, "GET", `/v1/conversations/${group.id}/messages`);
+    expect(groupPage.messages.map((m) => m.text)).toEqual(["from alice"]);
+    expect(await status(api(erin, "GET", `/v1/messages/${fromFrank.id}`))).toBe(404);
+    const unhidden = await api<Message>(frank, "POST", `/v1/conversations/${direct.id}/messages`, { text: "sorry about that" });
+    expect((await api<Message>(erin, "GET", `/v1/messages/${unhidden.id}`)).text).toBe("sorry about that");
 
     // Reporting a direct chat can block in the same step.
     const blockedByReport = await api<{ subject: { id: string }; blocked: boolean }>(erin, "POST", "/v1/reports", {

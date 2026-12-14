@@ -11,7 +11,7 @@ import {
 import type { Env } from "../env";
 import { newId, now } from "../lib/ids";
 import { attachmentPreview, type Ctx } from "./media";
-import { isBlocking, usersBlocking } from "./blocks";
+import { hideFrom, isBlocking, usersBlocking, usersNotSeeing } from "./blocks";
 import { sendPush, unreadTotal } from "./push";
 import {
   all,
@@ -138,7 +138,8 @@ export async function fanoutNewMessage(
     participants.filter((p) => p.kind === "user").map((p) => p.participant_id),
     { kind: row.sender_kind, id: row.sender_id },
   );
-  // People who blocked the sender don't get the message at all.
+  // People who blocked the sender don't get the message at all, even if they unblock later.
+  await hideFrom(env, row.id, blockers);
   const humans = participants.filter((p) => p.kind === "user" && !blockers.has(p.participant_id));
   const presence = await publishToUsers(
     env,
@@ -262,10 +263,10 @@ export async function fanoutMessageUpdate(
   const participants = await activeParticipants(env, conversation.id);
   const message = await new Loader(ctx, { kind: "user", id: "" }).message(row);
   const people = participants.filter((p) => p.kind === "user");
-  const blockers = await usersBlocking(
+  const blockers = await usersNotSeeing(
     env,
     people.map((p) => p.participant_id),
-    { kind: row.sender_kind, id: row.sender_id },
+    row,
   );
   const humans = people.filter((p) => !blockers.has(p.participant_id));
   const presence = await publishToUsers(

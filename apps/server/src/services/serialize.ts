@@ -1,4 +1,4 @@
-import { filterBlockedSenders, latestVisibleMessage, SENDER_NOT_BLOCKED } from "./blocks";
+import { filterVisible, latestVisibleMessage, MESSAGE_VISIBLE } from "./blocks";
 import type {
   ActorRef,
   Agent,
@@ -133,7 +133,7 @@ export class Loader {
             AND NOT (m.sender_kind = ? AND m.sender_id = ?)
             AND m.unsent_at IS NULL
             AND (p.hidden_before IS NULL OR m.created_at > p.hidden_before)
-            AND ${SENDER_NOT_BLOCKED}
+            AND ${MESSAGE_VISIBLE}
           GROUP BY m.conversation_id`,
         this.viewer.kind,
         this.viewer.id,
@@ -145,7 +145,7 @@ export class Loader {
     ]);
     // A preview never shows someone the viewer blocked: use their newest visible message instead.
     if (this.viewer.kind === "user" && lastRows.length) {
-      const visible = new Set((await filterBlockedSenders(this.ctx.env, this.viewer.id, lastRows)).map((r) => r.id));
+      const visible = new Set((await filterVisible(this.ctx.env, this.viewer.id, lastRows)).map((r) => r.id));
       for (const [i, row] of lastRows.entries()) {
         if (visible.has(row.id)) continue;
         const fallback = await latestVisibleMessage(this.ctx.env, this.viewer.id, row.conversation_id);

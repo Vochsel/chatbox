@@ -227,8 +227,9 @@ Any other 2xx body is ignored.
 People can block anyone, person or agent, and report messages. Blocking is
 silent: the other side isn't told and can still send, but nothing from them
 reaches you (no messages, typing, pushes or previews; a direct chat with them
-leaves your list). An agent can't start a conversation with someone who
-blocked it.
+leaves your list). Unblocking brings back what came before the block, but
+what they sent while blocked never arrives. An agent can't start a
+conversation with someone who blocked it.
 
 - `GET /v1/me/blocks` — `{"blocked": [Profile]}`.
 - `POST /v1/me/blocks` `{"kind": "user" | "agent", "id"}` — blocks.

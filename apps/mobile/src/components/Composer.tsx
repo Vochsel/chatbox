@@ -21,7 +21,7 @@ import { Avatar } from "./Avatar";
 import { BUBBLE_EFFECTS, SCREEN_EFFECTS } from "./Effects";
 import { Icon, type IconName } from "./Icon";
 import { Waveform } from "./VoiceNote";
-import { alert, alertError } from "../lib/dialogs";
+import { alertError, permissionOff } from "../lib/dialogs";
 
 const haptic = () => {
   if (Platform.OS !== "web") void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
@@ -132,7 +132,7 @@ export function Composer({
       }
       if (source === "camera") {
         const permission = await ImagePicker.requestCameraPermissionsAsync();
-        if (!permission.granted) return alert("Camera access is off", "Turn it on in Settings to take photos.");
+        if (!permission.granted) return permissionOff("Camera Access Is Off", "Turn it on in Settings to take photos and videos.");
       }
       const options: ImagePicker.ImagePickerOptions = {
         mediaTypes: ["images", "videos"],
@@ -218,7 +218,7 @@ export function Composer({
                     {banner.text}
                   </Text>
                 </View>
-                <Pressable onPress={banner.cancel} hitSlop={8}>
+                <Pressable onPress={banner.cancel} hitSlop={8} accessibilityRole="button" accessibilityLabel="Cancel">
                   <Icon name="closeCircle" size={18} color={theme.tertiaryLabel} />
                 </Pressable>
               </View>
@@ -246,6 +246,8 @@ export function Composer({
                       </View>
                     )}
                     <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={`Remove ${file.name}`}
                       style={styles.remove}
                       hitSlop={6}
                       onPress={() => setFiles((f) => f.filter((_, j) => j !== i))}
@@ -336,7 +338,7 @@ function VoiceRecorder({ onCancel, onDone }: { onCancel: () => void; onDone: (fi
     void (async () => {
       const permission = await AudioModule.requestRecordingPermissionsAsync();
       if (!permission.granted) {
-        alert("Microphone access is off", "Turn it on in Settings to record audio messages.");
+        permissionOff("Microphone Access Is Off", "Turn it on in Settings to record audio messages.");
         return onCancel();
       }
       await setAudioModeAsync({ playsInSilentMode: true, allowsRecording: true });

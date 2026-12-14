@@ -1,4 +1,4 @@
-import { SENDER_NOT_BLOCKED } from "./blocks";
+import { MESSAGE_VISIBLE } from "./blocks";
 import {
   extractHandles,
   parseReaction,
@@ -322,7 +322,7 @@ export async function listMessages(
 ) {
   const { me } = await accessConversation(ctx.env, principal, conversationId);
   const limit = Math.min(Math.max(opts.limit, 1), 200);
-  const conditions = ["m.conversation_id = ?", SENDER_NOT_BLOCKED];
+  const conditions = ["m.conversation_id = ?", MESSAGE_VISIBLE];
   const params: unknown[] = [conversationId, principal.id];
   if (me.hidden_before) {
     conditions.push("m.created_at > ?");

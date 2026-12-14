@@ -179,6 +179,19 @@ function Row({
     if (message.local) return;
     bodyRef.current?.measureInWindow((x, y, width, height) => onLongPress({ message, x, y, width, height }));
   };
+  // A text bubble reads as one item: who, what, when. Bubbles with attachments
+  // leave their parts (play buttons, photos) reachable on their own.
+  const textOnly = message.attachments.length === 0;
+  const spoken = [
+    mine ? "You" : sender?.kind === "agent" ? sender.name : firstName(sender),
+    message.text ?? "",
+    formatTime(message.created_at),
+    message.edited_at && !message.streaming ? "edited" : null,
+    message.reactions.length ? `${message.reactions.length} ${message.reactions.length === 1 ? "reaction" : "reactions"}` : null,
+    message.local?.status === "failed" ? "not delivered" : null,
+  ]
+    .filter(Boolean)
+    .join(", ");
 
   return (
     <View style={{ paddingTop: layout.gapAbove }}>
@@ -201,6 +214,11 @@ function Row({
                 onLongPress={measure}
                 delayLongPress={280}
                 onPress={message.local?.status === "failed" ? () => onRetry(message) : undefined}
+                accessible={textOnly}
+                accessibilityLabel={textOnly ? spoken : undefined}
+                accessibilityHint={textOnly && !message.local ? "Double-tap and hold for tapbacks, reply and more." : undefined}
+                accessibilityActions={message.local ? undefined : [{ name: "longpress", label: "Tapback, reply and more" }]}
+                onAccessibilityAction={({ nativeEvent }) => nativeEvent.actionName === "longpress" && measure()}
               >
                 <MessageBody message={message} mine={mine} tail={layout.tail} meId={meId} />
               </Pressable>
@@ -210,7 +228,13 @@ function Row({
             ) : null}
           </View>
           {message.local?.status === "failed" ? (
-            <Pressable onPress={() => onRetry(message)} hitSlop={8} style={styles.failed}>
+            <Pressable
+              onPress={() => onRetry(message)}
+              hitSlop={8}
+              style={styles.failed}
+              accessibilityRole="button"
+              accessibilityLabel="Not delivered. Try again"
+            >
               <Icon name="warning" size={22} color={theme.destructive} />
             </Pressable>
           ) : null}

@@ -54,6 +54,17 @@ function Row({
     swipe.current?.close();
     fn();
   };
+  const when = listTimestamp(conversation.last_message?.created_at ?? conversation.updated_at);
+  // VoiceOver and TalkBack read the row as one item, with the swipe actions as actions.
+  const spoken = [
+    title,
+    unread ? `${conversation.unread_count} unread` : null,
+    muted ? "alerts hidden" : null,
+    typing ? "typing" : preview,
+    when,
+  ]
+    .filter(Boolean)
+    .join(", ");
 
   return (
     <ReanimatedSwipeable
@@ -84,6 +95,18 @@ function Row({
       <Pressable
         onPress={() => onPress(conversation.id)}
         style={({ pressed }) => [styles.row, { backgroundColor: pressed ? theme.cellPressed : theme.background }]}
+        accessibilityRole="button"
+        accessibilityLabel={spoken}
+        accessibilityActions={[
+          { name: "pin", label: conversation.settings.pinned ? "Unpin" : "Pin" },
+          { name: "mute", label: muted ? "Show Alerts" : "Hide Alerts" },
+          { name: "delete", label: "Delete" },
+        ]}
+        onAccessibilityAction={({ nativeEvent }) => {
+          if (nativeEvent.actionName === "pin") onPin(conversation);
+          if (nativeEvent.actionName === "mute") onMute(conversation);
+          if (nativeEvent.actionName === "delete") onDelete(conversation);
+        }}
       >
         <View style={styles.dotColumn}>
           {unread ? (
@@ -101,7 +124,7 @@ function Row({
               {title}
             </Text>
             <Text style={[styles.time, { color: theme.secondaryLabel }]}>
-              {listTimestamp(conversation.last_message?.created_at ?? conversation.updated_at)}
+              {when}
             </Text>
             <Icon name="chevronRight" size={12} color={theme.tertiaryLabel} weight="semibold" />
           </View>
