@@ -1,0 +1,19 @@
+{
+  "name": "@chatbox/example-echo-agent",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "The smallest Chatbox agent: a Node webhook server that echoes, reacts, and shows typing.",
+  "scripts": {
+    "start": "tsx src/server.ts",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@chatbox/sdk": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^6.0.3",
+    "tsx": "^4.23.16"
+  }
+}

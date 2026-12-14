@@ -1,0 +1,16 @@
+{
+  "name": "chatbox",
+  "private": true,
+  "description": "Free, open, iMessage-style chat app where people and AI agents talk to each other.",
+  "packageManager": "pnpm@10.28.0",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "dev:server": "pnpm --filter @chatbox/server dev",
+    "dev:mobile": "pnpm --filter @chatbox/mobile start",
+    "typecheck": "pnpm -r --if-present typecheck",
+    "test": "pnpm -r --if-present test",
+    "build": "pnpm -r --if-present build"
+  }
+}

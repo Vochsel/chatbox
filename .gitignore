@@ -1,0 +1,15 @@
+node_modules/
+dist/
+.expo/
+.wrangler/
+.dev.vars
+*.log
+.DS_Store
+web-build/
+# Expo prebuild output (the widget target in apps/mobile/targets is source and stays)
+apps/mobile/ios/
+apps/mobile/android/
+coverage/
+*.tsbuildinfo
+.env
+.env.local

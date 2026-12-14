@@ -1,0 +1,15 @@
+# Local secrets for `wrangler dev`. Copy to .dev.vars (gitignored) and fill in.
+# In production, set these with `wrangler secret put <NAME>` instead.
+
+# Signs access tokens and media URLs. Use a long random string, e.g. `openssl rand -hex 32`.
+JWT_SECRET=change-me-to-a-long-random-string
+
+# Return the SMS code in the /v1/auth/start response so you can sign in without Twilio.
+# Never enable this in production.
+DEV_EXPOSE_OTP=true
+
+# Uncomment to send real texts through Twilio Verify.
+# OTP_PROVIDER=twilio
+# TWILIO_ACCOUNT_SID=
+# TWILIO_AUTH_TOKEN=
+# TWILIO_VERIFY_SERVICE_SID=

@@ -1,0 +1,42 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "chatbox",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": { "enabled": true },
+
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "chatbox",
+      // Replace with the id `wrangler d1 create chatbox` prints.
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "chatbox-media" }],
+  "durable_objects": {
+    "bindings": [
+      { "name": "USER_HUB", "class_name": "UserHub" },
+      { "name": "AGENT_OUTBOX", "class_name": "AgentOutbox" }
+    ]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["UserHub", "AgentOutbox"] }],
+
+  "vars": {
+    // "twilio" in production; "console" logs codes (and returns them when DEV_EXPOSE_OTP is "true").
+    "OTP_PROVIDER": "console",
+    "DEV_EXPOSE_OTP": "false",
+    // Country assumed for numbers typed without a "+", e.g. "US".
+    "DEFAULT_COUNTRY": "US",
+    // Fixed codes for App Review / QA numbers: "+15555550100:123456,+15555550101:654321".
+    "OTP_TEST_NUMBERS": ""
+  }
+  // Secrets (wrangler secret put …):
+  //   JWT_SECRET            random 32+ bytes, signs access tokens and media URLs
+  //   TWILIO_ACCOUNT_SID    when OTP_PROVIDER is "twilio"
+  //   TWILIO_AUTH_TOKEN
+  //   TWILIO_VERIFY_SERVICE_SID
+  //   EXPO_ACCESS_TOKEN     optional, if Expo push security is enabled
+}
