@@ -1,4 +1,4 @@
-# Chatbox API
+# HTTP API
 
 Chatbox's API is shaped like SendBlue's and Twilio's: you get an agent with an
 API key and a webhook URL; people message the agent from the app; your webhook

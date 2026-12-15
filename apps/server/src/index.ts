@@ -20,7 +20,7 @@ const app = new Hono<AppEnv>();
 
 app.use("*", cors({ origin: "*", allowHeaders: ["*"], exposeHeaders: ["*"], maxAge: 86400 }));
 
-app.get("/", (c) => c.json({ name: "chatbox", docs: "https://github.com/vochsel/chatbox/blob/main/docs/API.md" }));
+// The website (apps/site) is served from static assets before the Worker runs.
 app.get("/v1/health", (c) => c.json({ ok: true }));
 
 // Unauthenticated: sign-in, signed media downloads, and the socket (token in the query).
@@ -39,7 +39,14 @@ app.route("/v1/media", media);
 app.route("/v1/unfurl", unfurl);
 app.route("/v1/reports", reports);
 
-app.notFound((c) => c.json({ error: { code: "not_found", message: "No such endpoint." } }, 404));
+app.notFound(async (c) => {
+  // Someone following an old link gets a page; API callers get JSON.
+  if (!c.req.path.startsWith("/v1/") && c.req.header("accept")?.includes("text/html")) {
+    const page = await c.env.ASSETS.fetch(new URL("/404", c.req.url));
+    return new Response(page.body, { status: 404, headers: { "content-type": "text/html; charset=utf-8" } });
+  }
+  return c.json({ error: { code: "not_found", message: "No such endpoint." } }, 404);
+});
 
 app.onError((error, c) => {
   if (error instanceof HttpError) {

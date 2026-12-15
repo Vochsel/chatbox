@@ -1,4 +1,4 @@
-import { spawn, type ChildProcess } from "node:child_process";
+import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -27,6 +27,8 @@ export default async function setup(project: TestProject) {
       child.stderr.on("data", (d) => (output += d));
       child.on("exit", (code) => (code === 0 ? resolve() : reject(new Error(output))));
     });
+  // wrangler won't start without the site's folder, and the tests read a few pages.
+  execFileSync("node", [new URL("../../site/build.mjs", import.meta.url).pathname], { stdio: "pipe" });
   await run(["d1", "migrations", "apply", "chatbox", "--local", "--persist-to", state]);
 
   const vars = {

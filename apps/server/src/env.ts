@@ -4,6 +4,8 @@ import type { UserHub } from "./do/user-hub";
 export interface Env {
   DB: D1Database;
   MEDIA: R2Bucket;
+  /** The built website, from apps/site. */
+  ASSETS: Fetcher;
   USER_HUB: DurableObjectNamespace<UserHub>;
   AGENT_OUTBOX: DurableObjectNamespace<AgentOutbox>;
 

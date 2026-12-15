@@ -49,7 +49,19 @@ LOG="$WORK/build.log"
 ARCHIVE="$WORK/Chatbox.xcarchive"
 
 echo "› Making the iOS project ($CHATBOX_BUNDLE_ID, server $EXPO_PUBLIC_API_URL)"
-CI=1 npx expo prebuild --platform ios --clean >"$LOG" 2>&1 || { tail -30 "$LOG"; exit 1; }
+# React Native downloads a ready-made React. If that download isn't reachable, it
+# quietly compiles React another way, which doesn't match Expo's ready-made parts:
+# the build succeeds, and the app crashes on open. So try again, then stop.
+for attempt in 1 2 3; do
+  CI=1 npx expo prebuild --platform ios --clean >"$LOG" 2>&1 || { tail -30 "$LOG"; exit 1; }
+  grep -q "No prebuilt artifacts found" "$LOG" || break
+  if (( attempt == 3 )); then
+    echo "✗ Couldn't reach React Native's downloads (repo1.maven.org). Check the connection and run this again."
+    exit 1
+  fi
+  echo "  React Native's downloads weren't reachable; trying again"
+  sleep 10
+done
 
 echo "› Building (log: $LOG)"
 if ! xcodebuild \
@@ -68,6 +80,22 @@ if ! xcodebuild \
   archive >>"$LOG" 2>&1; then
   grep -E "error:" "$LOG" | sort -u | head -20
   echo "✗ Build failed. Full log: $LOG"
+  exit 1
+fi
+
+# An app that links a framework it doesn't carry crashes on open. Catch it here.
+APP="$ARCHIVE/Products/Applications/Chatbox.app"
+MISSING="$(
+  for binary in "$APP/Chatbox" "$APP"/Frameworks/*.framework; do
+    [[ -d "$binary" ]] && binary="$binary/$(basename "$binary" .framework)"
+    otool -L "$binary" | sed -nE 's|^[[:space:]]*@rpath/([^/]+\.framework)/.*|\1|p'
+  done | sort -u | while read -r framework; do
+    [[ -d "$APP/Frameworks/$framework" ]] || echo "$framework"
+  done
+)"
+if [[ -n "$MISSING" ]]; then
+  echo "✗ The app would crash on open. It needs frameworks that aren't inside it:"
+  echo "$MISSING"
   exit 1
 fi
 echo "✓ Archived: $ARCHIVE"

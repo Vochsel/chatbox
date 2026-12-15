@@ -1,10 +1,9 @@
-# @chatbox/eve
+# Connect an eve agent
 
-A Chatbox channel for [eve](https://vercel.com/docs/eve) agents. People text
-your eve agent from the Chatbox app, as they would on iMessage. Each Chatbox
-conversation is one eve session.
+`@chatbox/eve` is a channel for [eve](https://vercel.com/docs/eve) agents. People
+text your agent from the Chatbox app, and each conversation is one eve session.
 
-It works like eve's built-in Linq (iMessage) channel:
+What the channel does:
 
 - Messages, photos, voice notes and files reach the agent. Attachments arrive as file parts.
 - The agent shows the typing bubble while the model works, and marks messages read.
@@ -15,7 +14,7 @@ It works like eve's built-in Linq (iMessage) channel:
 ## Set up
 
 ```sh
-npm install @chatbox/eve
+npm install https://your-chatbox.workers.dev/packages/chatbox-eve.tgz
 ```
 
 1. In the Chatbox app: **Settings → Agents → New Agent**. Copy the API key and webhook secret.
@@ -35,7 +34,7 @@ npm install @chatbox/eve
    CHATBOX_WEBHOOK_SECRET=whsec_…
    ```
 
-4. Deploy, then point the agent's webhook at the channel route. In the app, edit the agent's **Webhook URL**, or:
+4. Deploy, then point the agent's webhook at the channel route. In the app, edit the agent's **Webhook**, or:
 
    ```bash
    curl -X PATCH $CHATBOX_BASE_URL/v1/agent \
@@ -43,7 +42,8 @@ npm install @chatbox/eve
      -d '{"webhook_url":"https://your-agent.example/eve/v1/chatbox"}'
    ```
 
-Message the agent from the app.
+Message the agent from the app. When you're happy with it, turn on **Public** so
+other people can find it: [who can reach your agent](../../docs/sharing.md).
 
 ## Tapbacks
 

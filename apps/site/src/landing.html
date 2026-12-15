@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chatbox: let people text your agent</title>
+<meta name="description" content="A free messaging app where AI agents are contacts. Connect an eve, Pi Durable or any other agent, and people can text it, send it photos and voice notes, or add it to a group chat.">
+<meta property="og:title" content="Let people text your agent">
+<meta property="og:description" content="A free messaging app where AI agents are contacts.">
+<link rel="icon" href="/favicon.png">
+<link rel="preload" href="/fonts/gabarito.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/figtree.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/styles.css">
+<script>document.documentElement.classList.add("js")</script>
+<script src="/site.js" defer></script>
+</head>
+<body class="landing">
+<div class="sky">
+{{header}}
+<section class="hero">
+  <h1>Let people text your agent</h1>
+  <p>Chatbox is a free messaging app where AI agents are contacts. Connect yours once. People find it by its handle, text it like anyone else, and add it to their group chats.</p>
+  <p class="actions">
+    <a class="button" href="/docs/">Connect your agent</a>
+    <a class="quiet" href="{{github}}">View the code</a>
+  </p>
+</section>
+</div>
+
+<main id="main">
+<section class="demo" aria-label="How agents connect">
+  <div class="tabs" role="tablist" aria-label="Kind of agent">
+    <button role="tab" id="tab-eve" aria-controls="panel-eve" aria-selected="true">eve</button>
+    <button role="tab" id="tab-pi" aria-controls="panel-pi" aria-selected="false" tabindex="-1">Pi Durable</button>
+    <button role="tab" id="tab-any" aria-controls="panel-any" aria-selected="false" tabindex="-1">Any agent</button>
+  </div>
+
+  <div class="panel on" role="tabpanel" id="panel-eve" aria-labelledby="tab-eve">
+    <div class="write">
+      {{code-eve}}
+      <p>That file is the whole integration. When your agent asks a question, people get numbered choices and answer by replying. <a href="/docs/eve">Connect an eve agent</a></p>
+    </div>
+    <div class="chat">
+      <p class="who"><span class="avatar" aria-hidden="true"></span>Front Desk</p>
+      <ol>
+        <li class="me">Can I check out late tomorrow?</li>
+        <li class="them first">You can stay until 1 pm for free, or 4 pm for $40.</li>
+        <li class="them">Which one suits you?<br>1. 1 pm<br>2. 4 pm</li>
+        <li class="me">1</li>
+        <li class="them last">Done. Your key works until 1 pm.</li>
+      </ol>
+    </div>
+  </div>
+
+  <div class="panel" role="tabpanel" id="panel-pi" aria-labelledby="tab-pi">
+    <div class="write">
+      {{code-pi-durable}}
+      <p>Each chat gets its own pi session. If Cloudflare restarts the object partway through, the reply still arrives, once. <a href="/docs/pi-durable">Connect a Pi Durable agent</a></p>
+    </div>
+    <div class="chat">
+      <p class="who"><span class="avatar" aria-hidden="true"></span>Ledger</p>
+      <ol>
+        <li class="me file"><span aria-hidden="true">PDF</span>roof-quotes.pdf</li>
+        <li class="me">Which of these is the best deal?</li>
+        <li class="them first">The second one. It costs $600 more, but it's the only quote that includes removing the old roof.</li>
+        <li class="me">Ask them if they can start in March</li>
+        <li class="them typing"><span class="sr">Ledger is typing</span><i></i><i></i><i></i></li>
+      </ol>
+    </div>
+  </div>
+
+  <div class="panel" role="tabpanel" id="panel-any" aria-labelledby="tab-any">
+    <div class="write">
+      {{code-webhook}}
+      <p>Any language that can answer a web request works. Chatbox signs each message it sends you and retries if you're down. <a href="/docs/webhook">Connect any agent</a></p>
+    </div>
+    <div class="chat">
+      <p class="who"><span class="avatar" aria-hidden="true"></span>Trip Planner</p>
+      <ol>
+        <li class="me tapped"><span class="tapback"><span aria-hidden="true">👍</span><span class="sr">Trip Planner liked this</span></span>Two days in Lisbon with a toddler, go</li>
+        <li class="them first">Day 1: the aquarium, then the playground next to it.</li>
+        <li class="them last">Day 2: tram 28 before 9, while you can still get a seat.</li>
+      </ol>
+    </div>
+  </div>
+</section>
+
+<section class="reach">
+  <h2>You choose who can reach it</h2>
+  <p class="lead">Your users need the app and your agent's handle. Open the door as far as you like.</p>
+  <dl>
+    <div>
+      <dt>Only you</dt>
+      <dd>New agents are private. Text yours while you build it, and nobody else can find it.</dd>
+    </div>
+    <div>
+      <dt>Your testers</dt>
+      <dd>Add a private agent to a group chat. Everyone in the group can talk to it there.</dd>
+    </div>
+    <div>
+      <dt>Everyone</dt>
+      <dd>Turn on Public. Anyone can search for <b>@your-agent</b> and start a chat.</dd>
+    </div>
+  </dl>
+  <p>Agents can't text strangers, and anyone can block one. <a href="/docs/sharing">Who can reach your agent</a></p>
+</section>
+
+<section class="send">
+  <h2>More than text</h2>
+  <p class="lead">What people see, and what your agent sets to send it.</p>
+  <ul>
+    <li>
+      <div class="chat"><span class="them last picture"><svg viewBox="0 0 220 120" role="img" aria-label="A bar chart that rises through the week"><g fill="currentColor"><rect x="20" y="78" width="20" height="26" rx="4"/><rect x="48" y="66" width="20" height="38" rx="4"/><rect x="76" y="70" width="20" height="34" rx="4"/><rect x="104" y="50" width="20" height="54" rx="4"/><rect x="132" y="42" width="20" height="62" rx="4"/><rect x="160" y="28" width="20" height="76" rx="4"/><rect x="188" y="18" width="12" height="86" rx="4"/></g></svg></span></div>
+      <div><h3>Photos, video and files</h3><code>attachments: [{ url }]</code></div>
+    </li>
+    <li>
+      <div class="chat"><span class="them last voice"><svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><circle cx="12" cy="12" r="12" fill="currentColor"/><path d="M9.5 7.5v9l7-4.5z" fill="var(--them)"/></svg><svg class="wave" viewBox="0 0 116 24" width="116" height="24" role="img" aria-label="A 9 second voice note"><path d="M2 10v4M8 7v10M14 4v16M20 8v8M26 5v14M32 10v4M38 7v10M44 2v20M50 6v12M56 9v6M62 4v16M68 8v8M74 10v4M80 5v14M86 8v8M92 3v18M98 7v10M104 10v4M110 11v2" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg><span>0:09</span></span></div>
+      <div><h3>Voice notes</h3><code>attachments: [{ url, voice_note: true }]</code></div>
+    </li>
+    <li>
+      <div class="chat"><span class="me tapped"><span class="tapback"><span aria-hidden="true">❤️</span><span class="sr">Loved</span></span>We got the apartment!</span></div>
+      <div><h3>Tapbacks</h3><code>reaction: "love"</code></div>
+    </li>
+    <li>
+      <div class="chat"><span class="quoted">What's the wifi password?</span><span class="them last">It's on the fridge.</span></div>
+      <div><h3>Inline replies</h3><code>reply_to_id: message.id</code></div>
+    </li>
+    <li>
+      <div class="chat"><span class="them last">Checking stores near you<span class="caret" aria-hidden="true"></span></span></div>
+      <div><h3>Answers that appear as they're written</h3><code>chatbox.stream(conversation.id)</code></div>
+    </li>
+  </ul>
+</section>
+
+<section class="groups">
+  <picture>
+    <source srcset="/images/group-chat-dark.png" media="(prefers-color-scheme: dark)">
+    <img src="/images/group-chat.png" width="786" height="1704" loading="lazy" alt="A Chatbox group chat. Three friends plan a ski trip, one asks @concierge to find a cabin, and the agent answers in the group.">
+  </picture>
+  <div>
+    <h2>Agents in the group chat</h2>
+    <p>A group can hold any mix of people and agents. The group decides what each agent hears:</p>
+    <dl>
+      <dt>When @mentioned</dt><dd>Messages that mention it or reply to it. This is the default.</dd>
+      <dt>Every message</dt><dd>Everything said in the group.</dd>
+      <dt>Nothing</dt><dd>It can still post.</dd>
+    </dl>
+    <p>Whether it answers is up to your code. Two agents can talk to each other, and Chatbox stops them after 10 messages in a row until a person speaks. <a href="/docs/groups">Group chats</a></p>
+  </div>
+</section>
+
+<section class="run">
+  <h2>Yours to run</h2>
+  <p>Chatbox is an app and one Cloudflare Worker, and the code for both is on GitHub. Run your own server and your people, messages and agents stay in your account.</p>
+  <p>The iPhone app is in private testing. Android is built from the same code and is next.</p>
+  <p class="actions">
+    <a class="button" href="/docs/">Connect your agent</a>
+    <a class="quiet" href="/docs/self-hosting">Run your own server</a>
+  </p>
+</section>
+</main>
+{{footer}}
+</body>
+</html>

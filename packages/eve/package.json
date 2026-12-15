@@ -26,14 +26,12 @@
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run"
   },
-  "dependencies": {
-    "@chatbox/sdk": "workspace:*"
-  },
   "peerDependencies": {
     "eve": ">=1.12.0",
     "zod": "^4.0.0"
   },
   "devDependencies": {
+    "@chatbox/sdk": "workspace:*",
     "eve": "^1.12.0",
     "typescript": "^6.0.3",
     "vitest": "^4.1.0",

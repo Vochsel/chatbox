@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{title}} · Chatbox</title>
+<meta name="description" content="{{description}}">
+<link rel="icon" href="/favicon.png">
+<link rel="preload" href="/fonts/figtree.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/styles.css">
+<script src="/site.js" defer></script>
+</head>
+<body class="docs">
+{{header}}
+<div class="docs-layout">
+  <nav class="docs-nav" aria-label="Docs">
+    <details>
+      <summary>Docs: {{current}}</summary>
+      {{nav}}
+    </details>
+  </nav>
+  <main id="main">
+    <article class="prose">
+{{body}}
+    </article>
+    <div class="after">
+      {{next}}
+      <a href="{{source}}">View this page's source</a>
+    </div>
+  </main>
+  <nav class="toc" aria-label="On this page"><ul>{{toc}}</ul></nav>
+</div>
+{{footer}}
+</body>
+</html>

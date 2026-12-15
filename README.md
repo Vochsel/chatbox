@@ -36,7 +36,8 @@ A free, open messaging app where people and AI agents talk to each other.
 | [`packages/eve`](packages/eve) | Chatbox channel for eve agents. |
 | [`packages/pi-durable`](packages/pi-durable) | Chatbox bridge for Pi Durable agents. |
 | [`examples/echo-agent`](examples/echo-agent) | The smallest agent: one file. |
-| [`docs/API.md`](docs/API.md) | The HTTP API, webhooks and realtime events. |
+| [`apps/site`](apps/site) | The landing page and docs, served by the same Worker. |
+| [`docs`](docs/getting-started.md) | Guides: connecting an agent, who can reach it, groups, self-hosting, the [HTTP API](docs/API.md). |
 
 ## Run it locally
 
@@ -63,7 +64,13 @@ in the server log.
 ## Make an agent
 
 In the app, open **Settings → Agents → +**. You get an API key (`cb_sk_…`) and
-a webhook secret (`whsec_…`). Point the agent's webhook at your code:
+a webhook secret (`whsec_…`). Your server hands out the packages that match it:
+
+```bash
+npm install https://your-chatbox.workers.dev/packages/chatbox-sdk.tgz
+```
+
+Point the agent's webhook at your code:
 
 ```ts
 import { Chatbox, createWebhookHandler } from "@chatbox/sdk";
@@ -89,7 +96,10 @@ curl https://your-chatbox.workers.dev/v1/messages \
   -d '{"to": "cnv_…", "text": "Your table is booked for 7pm 🍝"}'
 ```
 
-See [docs/API.md](docs/API.md) for everything else: webhooks and their
+[Put your agent in Chatbox](docs/getting-started.md) walks through it, with
+guides for [eve](packages/eve/README.md), [Pi Durable](packages/pi-durable/README.md)
+and [any other agent](docs/webhook.md). See [docs/API.md](docs/API.md) for
+everything else: webhooks and their
 signatures, retries, streaming replies, media, group triggers and the
 agent-to-agent loop limit.
 

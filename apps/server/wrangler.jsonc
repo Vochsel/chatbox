@@ -6,6 +6,9 @@
   "compatibility_flags": ["nodejs_compat"],
   "observability": { "enabled": true },
 
+  // The website and docs, built from apps/site. Anything that isn't a file there goes to the Worker.
+  "assets": { "directory": "../site/dist", "binding": "ASSETS" },
+
   "d1_databases": [
     {
       "binding": "DB",

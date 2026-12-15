@@ -1,8 +1,9 @@
-# @chatbox/pi-durable
+# Connect a Pi Durable agent
 
-Connect a [Pi Durable](https://developers.cloudflare.com/agents/harnesses/pi/)
-agent on Cloudflare to Chatbox. People text the agent from the Chatbox app,
-and pi answers from a Durable Object.
+`@chatbox/pi-durable` connects a [Pi
+Durable](https://developers.cloudflare.com/agents/harnesses/pi/) agent on
+Cloudflare to Chatbox. People text the agent from the app, and pi answers from a
+Durable Object.
 
 `ChatboxPiBridge` sits next to the `PiHarness` in your Durable Object:
 
@@ -12,10 +13,14 @@ and pi answers from a Durable Object.
 - A reply still owed is kept in the object's storage until it's posted. `resumePending()` picks it up again after an eviction. Posts carry `client_id: pi:<operationId>`, so a reply is never posted twice.
 - Images reach the model as image parts, and other files as links. In groups, messages read `Name: message`.
 
+Before you start, create the agent in the app under **Settings → Agents → New
+Agent**, and keep its API key and webhook secret.
+
 ## Install
 
 ```bash
-npm install @chatbox/pi-durable agents @earendil-works/pi-durable @earendil-works/pi-ai @earendil-works/pi-schema @earendil-works/chord
+npm install https://your-chatbox.workers.dev/packages/chatbox-pi-durable.tgz
+npm install agents @earendil-works/pi-durable @earendil-works/pi-ai @earendil-works/pi-schema @earendil-works/chord
 ```
 
 ## Example
@@ -107,7 +112,9 @@ npx wrangler deploy
 ```
 
 Then set the agent's webhook URL to `https://my-pi-agent.<you>.workers.dev/chatbox`,
-either in the app (**Settings → Agents**) or with `PATCH /v1/agent`.
+either in the app (**Settings → Agents**) or with `PATCH /v1/agent`. Text the
+agent to try it, then turn on **Public** when other people should be able to find
+it: [who can reach your agent](../../docs/sharing.md).
 
 ## Options
 

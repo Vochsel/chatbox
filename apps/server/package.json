@@ -4,8 +4,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "wrangler dev",
-    "deploy": "wrangler deploy",
+    "site": "pnpm --filter @chatbox/site build",
+    "dev": "pnpm --filter @chatbox/site pages && wrangler dev",
+    "deploy": "pnpm run site && wrangler deploy",
     "db:migrate:local": "wrangler d1 migrations apply chatbox --local",
     "db:migrate:remote": "wrangler d1 migrations apply chatbox --remote",
     "typecheck": "tsc -p tsconfig.json",

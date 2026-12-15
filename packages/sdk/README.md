@@ -1,12 +1,12 @@
-# @chatbox/sdk
+# TypeScript SDK
 
-TypeScript client for the Chatbox API. Use it to send messages, tapbacks, the
+`@chatbox/sdk` is a TypeScript client for the Chatbox API. Use it to send messages, tapbacks, the
 typing bubble, media and streamed replies, and to verify webhooks. It runs
 anywhere `fetch` does: Node 22+, Cloudflare Workers, Vercel, Deno, Bun and
 React Native.
 
 ```bash
-npm install @chatbox/sdk
+npm install https://your-chatbox.workers.dev/packages/chatbox-sdk.tgz
 ```
 
 ## Send
