@@ -3,10 +3,7 @@ import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
 import Svg, { Path } from "react-native-svg";
 import { metrics } from "../theme";
 
-/**
- * A chat bubble. The last bubble in a run gets a tail: a flat-bottomed curl
- * that sticks out of the bottom corner on the sender's side.
- */
+/** A chat bubble. The last bubble in a run gets a tail at the bottom corner on the sender's side. */
 export function Bubble({
   color,
   mine,
@@ -25,7 +22,6 @@ export function Bubble({
       style={[
         styles.bubble,
         { backgroundColor: color },
-        tail && (mine ? { borderBottomRightRadius: 6 } : { borderBottomLeftRadius: 6 }),
         style,
       ]}
     >
@@ -35,16 +31,17 @@ export function Bubble({
   );
 }
 
+/** Drawn over the bottom corner: a curl that leaves the side, touches the baseline and tucks back under. */
 export function Tail({ color, mine }: { color: string; mine: boolean }) {
   return (
     <Svg
-      width={20}
-      height={20}
-      viewBox="0 0 20 20"
-      style={[styles.tail, mine ? { right: -6 } : { left: -6, transform: [{ scaleX: -1 }] }]}
+      width={16}
+      height={22}
+      viewBox="0 0 16 22"
+      style={[styles.tail, mine ? { right: -8 } : { left: -8, transform: [{ scaleX: -1 }] }]}
       pointerEvents="none"
     >
-      <Path d="M0 0 H14 V5 C14 12.5 15.6 17.4 20 20 H0 Z" fill={color} />
+      <Path d="M8 2 V10 C8 19 13.5 20 13.5 20 H14 C9 21 5 19 1 16 Z" fill={color} />
     </Svg>
   );
 }
@@ -57,5 +54,5 @@ const styles = StyleSheet.create({
     minHeight: 36,
     justifyContent: "center",
   },
-  tail: { position: "absolute", bottom: 0 },
+  tail: { position: "absolute", bottom: -2 },
 });

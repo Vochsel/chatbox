@@ -5,9 +5,9 @@ import { parsePhoneNumberFromString } from "libphonenumber-js/min";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { FlatList, Platform, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { KeyboardAwareScrollView, KeyboardStickyView } from "react-native-keyboard-controller";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Avatar } from "../components/Avatar";
-import { Composer } from "../components/Composer";
+import { Composer, useComposerInsets } from "../components/Composer";
+import { Glass, GlassButton } from "../components/Glass";
 import { Icon } from "../components/Icon";
 import { api } from "../lib/api";
 import { chat, send, upsertConversation, type Draft } from "../lib/chat";
@@ -28,7 +28,7 @@ function phoneInput(text: string): string | null {
 /** Pick people and agents, then write the first message. With ?add=cnv_… it adds people to a group. */
 export default function NewMessage() {
   const theme = useTheme();
-  const insets = useSafeAreaInsets();
+  const { lift } = useComposerInsets();
   const me = useMe();
   const { add } = useLocalSearchParams<{ add?: string }>();
   const conversations = chat.use((s) => s.conversations);
@@ -54,23 +54,26 @@ export default function NewMessage() {
     };
   }, [query]);
 
-  // Device contacts, marked when they're already on Chatbox.
+  // Device contacts, marked when they're already on Chatbox. Asking waits for a tap, so opening
+  // this screen never throws a permission prompt over it.
+  const [contactsAsk, setContactsAsk] = useState(false);
+  const loadContacts = async (ask: boolean) => {
+    const { status, canAskAgain } = ask ? await Contacts.requestPermissionsAsync() : await Contacts.getPermissionsAsync();
+    setContactsAsk(status !== "granted" && canAskAgain);
+    if (status !== "granted") return;
+    const { data } = await Contacts.getContactsAsync({ fields: [Contacts.Fields.PhoneNumbers], pageSize: 2000 });
+    const list: DeviceContact[] = [];
+    for (const c of data) {
+      const number = c.phoneNumbers?.[0]?.number;
+      if (c.name && number) list.push({ name: c.name, phone: number, onChatbox: false });
+    }
+    list.sort((a, b) => a.name.localeCompare(b.name));
+    const { matches } = await api.contacts.match(list.slice(0, 1000).map((c) => c.phone)).catch(() => ({ matches: [] }));
+    const known = new Set(matches.map((m) => m.input));
+    setContacts(list.map((c) => ({ ...c, onChatbox: known.has(c.phone) })));
+  };
   useEffect(() => {
-    if (Platform.OS === "web") return;
-    void (async () => {
-      const { status } = await Contacts.requestPermissionsAsync();
-      if (status !== "granted") return;
-      const { data } = await Contacts.getContactsAsync({ fields: [Contacts.Fields.PhoneNumbers], pageSize: 2000 });
-      const list: DeviceContact[] = [];
-      for (const c of data) {
-        const number = c.phoneNumbers?.[0]?.number;
-        if (c.name && number) list.push({ name: c.name, phone: number, onChatbox: false });
-      }
-      list.sort((a, b) => a.name.localeCompare(b.name));
-      const { matches } = await api.contacts.match(list.slice(0, 1000).map((c) => c.phone)).catch(() => ({ matches: [] }));
-      const known = new Set(matches.map((m) => m.input));
-      setContacts(list.map((c) => ({ ...c, onChatbox: known.has(c.phone) })));
-    })().catch(() => {});
+    if (Platform.OS !== "web") void loadContacts(false).catch(() => {});
   }, []);
 
   // People you already talk to.
@@ -110,7 +113,8 @@ export default function NewMessage() {
       label: displayName(person),
       input: { user_id: person.id },
       profile: person,
-      detail: person.kind === "user" ? formatPhone(person.phone) : undefined,
+      // Without a name, the number is already the title.
+      detail: person.kind === "user" && person.name ? formatPhone(person.phone) : undefined,
     });
   }
   for (const contact of contacts) {
@@ -167,7 +171,7 @@ export default function NewMessage() {
   };
 
   return (
-    <View style={[styles.screen, { backgroundColor: theme.background }]}>
+    <View style={[styles.screen, { backgroundColor: theme.sheet }]}>
       <Stack.Screen
         options={{
           title: add ? "Add People" : "New Message",
@@ -181,7 +185,24 @@ export default function NewMessage() {
           ),
         }}
       />
-      <View style={[styles.to, { borderBottomColor: theme.separator }]}>
+      {Platform.OS === "ios" ? (
+        <View style={styles.sheetBar}>
+          <Text style={[styles.sheetTitle, { color: theme.label }]}>{add ? "Add People" : "New Message"}</Text>
+          {add ? (
+            <GlassButton
+              icon="check"
+              label="Add"
+              color="#FFFFFF"
+              tint={theme.accent}
+              disabled={busy || !recipients.length}
+              onPress={() => void addPeople()}
+              style={styles.sheetRight}
+            />
+          ) : null}
+          <GlassButton icon="close" iconSize={18} label="Cancel" onPress={() => router.back()} style={add ? styles.sheetLeft : styles.sheetRight} />
+        </View>
+      ) : null}
+      <Glass style={styles.to}>
         <Text style={[styles.toLabel, { color: theme.secondaryLabel }]}>To:</Text>
         <View style={styles.tokens}>
           {recipients.map((r) => (
@@ -209,7 +230,7 @@ export default function NewMessage() {
             style={[styles.toInput, { color: theme.label }]}
           />
         </View>
-      </View>
+      </Glass>
 
       <FlatList
         data={suggestions}
@@ -248,6 +269,14 @@ export default function NewMessage() {
             </View>
           </Pressable>
         )}
+        ListFooterComponent={
+          contactsAsk ? (
+            <Pressable onPress={() => void loadContacts(true).catch(() => {})} style={styles.contacts} accessibilityRole="button">
+              <Text style={[styles.contactsText, { color: theme.accent }]}>Show Contacts</Text>
+            </Pressable>
+          ) : undefined
+        }
+        contentContainerStyle={styles.list}
         ListEmptyComponent={
           <Text style={[styles.empty, { color: theme.secondaryLabel }]}>
             Type a phone number, a name, or an agent's @handle.
@@ -256,8 +285,8 @@ export default function NewMessage() {
       />
 
       {!add ? (
-        <KeyboardStickyView offset={{ closed: 0, opened: Math.max(0, insets.bottom - 8) }}>
-          <Composer meId={me?.id} onSend={start} />
+        <KeyboardStickyView offset={{ closed: 0, opened: lift }} style={styles.composer}>
+          <Composer meId={me?.id} onSend={start} background={theme.sheet} />
         </KeyboardStickyView>
       ) : null}
     </View>
@@ -266,17 +295,27 @@ export default function NewMessage() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
+  sheetBar: { height: 72, alignItems: "center", justifyContent: "center" },
+  sheetTitle: { fontSize: 17, fontWeight: "600" },
+  sheetRight: { position: "absolute", right: 16, top: 14 },
+  sheetLeft: { position: "absolute", left: 16, top: 14 },
+  list: { paddingTop: 8, paddingBottom: 110 },
+  composer: { position: "absolute", left: 0, right: 0, bottom: 0 },
+  contacts: { alignItems: "center", paddingVertical: 18 },
+  contactsText: { fontSize: 17 },
   to: {
     flexDirection: "row",
     alignItems: "flex-start",
+    marginHorizontal: 16,
+    marginTop: Platform.OS === "ios" ? 0 : 8,
     paddingHorizontal: 16,
-    paddingVertical: 8,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    minHeight: 46,
+    paddingVertical: 5,
+    borderRadius: 22,
+    minHeight: 44,
   },
   toLabel: { fontSize: 17, marginTop: 6, marginRight: 6 },
   tokens: { flex: 1, flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 4 },
-  token: { borderRadius: 6, paddingHorizontal: 7, paddingVertical: 4 },
+  token: { borderRadius: 14, paddingHorizontal: 10, paddingVertical: 4 },
   tokenText: { fontSize: 16 },
   toInput: {
     flexGrow: 1,

@@ -159,7 +159,11 @@ export default function Details() {
   };
 
   return (
-    <ScrollView style={{ backgroundColor: theme.groupedBackground }} contentContainerStyle={styles.content}>
+    <ScrollView
+      style={{ backgroundColor: theme.groupedBackground }}
+      contentContainerStyle={styles.content}
+      contentInsetAdjustmentBehavior="automatic"
+    >
       <Stack.Screen options={{ title: "", headerStyle: { backgroundColor: theme.groupedBackground } }} />
       <View style={styles.hero}>
         <Pressable onPress={isGroup ? () => void changePhoto() : undefined}>
@@ -237,13 +241,12 @@ export default function Details() {
           <Row
             label="Add People or Agents"
             accent
-            icon="personAdd"
             onPress={() => router.push({ pathname: "/new", params: { add: id } })}
           />
         </Section>
       ) : (
         <Section>
-          <Row label="Add People or Agents" accent icon="personAdd" onPress={() => router.push({ pathname: "/new", params: { add: id } })} />
+          <Row label="Add People or Agents" accent onPress={() => router.push({ pathname: "/new", params: { add: id } })} />
         </Section>
       )}
 
@@ -284,7 +287,8 @@ export default function Details() {
       ) : null}
 
       {photos.length ? (
-        <Section header="Photos">
+        <View style={styles.photoSection}>
+          <Text style={[styles.photoHeader, { color: theme.secondaryLabel }]}>Photos</Text>
           <View style={styles.photos}>
             {photos.map((media) => (
               <Pressable
@@ -292,11 +296,11 @@ export default function Details() {
                 style={styles.photoCell}
                 onPress={() => router.push({ pathname: "/viewer", params: { url: media.url, kind: media.kind } })}
               >
-                <Image source={{ uri: media.url }} style={StyleSheet.absoluteFill} contentFit="cover" />
+                <Image source={{ uri: media.url }} style={styles.photo} contentFit="cover" recyclingKey={media.id} />
               </Pressable>
             ))}
           </View>
-        </Section>
+        </View>
       ) : null}
 
       <Section>
@@ -333,7 +337,7 @@ const styles = StyleSheet.create({
   subtitle: { fontSize: 15 },
   description: { fontSize: 14, textAlign: "center", marginTop: 4, lineHeight: 19 },
   link: { fontSize: 15, marginTop: 6 },
-  member: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16, paddingVertical: 10 },
+  member: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 18, paddingVertical: 10 },
   memberText: { flex: 1, gap: 2 },
   memberName: { fontSize: 16, fontWeight: "600" },
   memberDetail: { fontSize: 13 },
@@ -345,6 +349,9 @@ const styles = StyleSheet.create({
   stepButton: { width: 32, height: 28, borderRadius: 7, alignItems: "center", justifyContent: "center" },
   stepText: { fontSize: 18, fontWeight: "500" },
   stepValue: { fontSize: 17, minWidth: 22, textAlign: "center", fontVariant: ["tabular-nums"] },
+  photoSection: { marginTop: 22, marginHorizontal: 14 },
+  photoHeader: { fontSize: 16, fontWeight: "600", marginLeft: 20, marginBottom: 6 },
   photos: { flexDirection: "row", flexWrap: "wrap" },
-  photoCell: { width: "33.333%", aspectRatio: 1, borderWidth: 0.5, borderColor: "transparent" },
+  photoCell: { width: "33.333%", aspectRatio: 1, padding: 2 },
+  photo: { flex: 1, borderRadius: 14 },
 });

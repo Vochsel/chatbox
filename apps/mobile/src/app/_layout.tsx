@@ -2,6 +2,7 @@ import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import { useEffect } from "react";
+import { Platform } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { KeyboardProvider } from "react-native-keyboard-controller";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -99,9 +100,17 @@ export default function RootLayout() {
               </Stack.Protected>
               <Stack.Protected guard={signedIn && hasName}>
                 <Stack.Screen name="index" />
-                <Stack.Screen name="chat/[id]" />
+                <Stack.Screen
+                  name="chat/[id]"
+                  options={{
+                    // iOS draws its own floating header. The system's edge blur follows the list's
+                    // flipped direction and would cover every message.
+                    headerShown: Platform.OS !== "ios",
+                    scrollEdgeEffects: { top: "hidden", bottom: "hidden", left: "hidden", right: "hidden" },
+                  }}
+                />
                 <Stack.Screen name="details/[id]" options={{ title: "Details" }} />
-                <Stack.Screen name="new" options={{ presentation: "modal", title: "New Message" }} />
+                <Stack.Screen name="new" options={{ presentation: "modal", title: "New Message", headerShown: Platform.OS !== "ios" }} />
                 <Stack.Screen name="settings" options={{ title: "Settings", headerLargeTitle: true }} />
                 <Stack.Screen name="agents/index" options={{ title: "Agents", headerLargeTitle: true }} />
                 <Stack.Screen name="agents/new" options={{ presentation: "modal", title: "New Agent" }} />

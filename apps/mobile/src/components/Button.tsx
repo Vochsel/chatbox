@@ -40,6 +40,6 @@ export function Button({
 }
 
 const styles = StyleSheet.create({
-  button: { height: 50, borderRadius: 14, alignItems: "center", justifyContent: "center", paddingHorizontal: 20 },
+  button: { height: 52, borderRadius: 26, alignItems: "center", justifyContent: "center", paddingHorizontal: 20 },
   title: { fontSize: 17, fontWeight: "600" },
 });

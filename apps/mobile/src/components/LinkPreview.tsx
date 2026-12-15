@@ -18,7 +18,7 @@ function load(url: string): Promise<Preview | null> {
 }
 
 /** The rich card a link turns into: image, title and site. */
-export function LinkPreview({ url }: { url: string }) {
+export function LinkPreview({ url, onLongPress }: { url: string; onLongPress?: () => void }) {
   const theme = useTheme();
   const [preview, setPreview] = useState<Preview | null>(null);
   useEffect(() => {
@@ -39,6 +39,8 @@ export function LinkPreview({ url }: { url: string }) {
   return (
     <Pressable
       onPress={() => void WebBrowser.openBrowserAsync(url).catch(() => {})}
+      onLongPress={onLongPress}
+      delayLongPress={280}
       style={[styles.card, { backgroundColor: theme.receivedBubble }]}
     >
       {preview?.image ? <Image source={{ uri: preview.image }} style={styles.image} contentFit="cover" /> : null}

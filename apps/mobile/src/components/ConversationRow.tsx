@@ -8,6 +8,15 @@ import { ConversationAvatar } from "./Avatar";
 import { Icon, type IconName } from "./Icon";
 import { Dots } from "./TypingDots";
 
+/** The one row swiped open. Opening another, scrolling or tapping elsewhere closes it. */
+let openRow: SwipeableMethods | null = null;
+export function closeOpenRow(): boolean {
+  if (!openRow) return false;
+  openRow.close();
+  openRow = null;
+  return true;
+}
+
 function Action({
   icon,
   label,
@@ -20,9 +29,13 @@ function Action({
   onPress: () => void;
 }) {
   return (
-    <Pressable onPress={onPress} style={[styles.action, { backgroundColor: color }]} accessibilityLabel={label}>
-      <Icon name={icon} size={22} color="#FFFFFF" />
-      <Text style={styles.actionLabel}>{label}</Text>
+    <Pressable
+      onPress={onPress}
+      style={({ pressed }) => [styles.action, { backgroundColor: color, opacity: pressed ? 0.7 : 1 }]}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+    >
+      <Icon name={icon} size={22} color="#FFFFFF" weight="medium" />
     </Pressable>
   );
 }
@@ -31,6 +44,7 @@ function Row({
   conversation,
   meId,
   typing,
+  selected,
   onPress,
   onPin,
   onMute,
@@ -39,6 +53,8 @@ function Row({
   conversation: Conversation;
   meId?: string;
   typing: boolean;
+  /** While selecting: ticked or not. Undefined the rest of the time. */
+  selected?: boolean;
   onPress: (id: string) => void;
   onPin: (c: Conversation) => void;
   onMute: (c: Conversation) => void;
@@ -69,16 +85,26 @@ function Row({
   return (
     <ReanimatedSwipeable
       ref={swipe}
+      enabled={selected === undefined}
       friction={1.6}
       overshootRight={false}
       overshootLeft={false}
+      onSwipeableWillOpen={() => {
+        if (openRow !== swipe.current) closeOpenRow();
+        openRow = swipe.current;
+      }}
+      onSwipeableClose={() => {
+        if (openRow === swipe.current) openRow = null;
+      }}
       renderLeftActions={() => (
-        <Action
-          icon={conversation.settings.pinned ? "unpin" : "pin"}
-          label={conversation.settings.pinned ? "Unpin" : "Pin"}
-          color={theme.pin}
-          onPress={close(() => onPin(conversation))}
-        />
+        <View style={styles.actions}>
+          <Action
+            icon={conversation.settings.pinned ? "unpin" : "pin"}
+            label={conversation.settings.pinned ? "Unpin" : "Pin"}
+            color={theme.pin}
+            onPress={close(() => onPin(conversation))}
+          />
+        </View>
       )}
       renderRightActions={() => (
         <View style={styles.actions}>
@@ -93,9 +119,10 @@ function Row({
       )}
     >
       <Pressable
-        onPress={() => onPress(conversation.id)}
+        onPress={() => closeOpenRow() || onPress(conversation.id)}
         style={({ pressed }) => [styles.row, { backgroundColor: pressed ? theme.cellPressed : theme.background }]}
-        accessibilityRole="button"
+        accessibilityRole={selected === undefined ? "button" : "checkbox"}
+        accessibilityState={selected === undefined ? undefined : { checked: selected }}
         accessibilityLabel={spoken}
         accessibilityActions={[
           { name: "pin", label: conversation.settings.pinned ? "Unpin" : "Pin" },
@@ -108,8 +135,10 @@ function Row({
           if (nativeEvent.actionName === "delete") onDelete(conversation);
         }}
       >
-        <View style={styles.dotColumn}>
-          {unread ? (
+        <View style={[styles.dotColumn, selected !== undefined && styles.checkColumn]}>
+          {selected !== undefined ? (
+            <Icon name={selected ? "checkCircle" : "circle"} size={24} color={selected ? theme.accent : theme.tertiaryLabel} />
+          ) : unread ? (
             muted ? (
               <Icon name="muted" size={10} color={theme.accent} />
             ) : (
@@ -151,6 +180,7 @@ export const ConversationRow = memo(Row);
 const styles = StyleSheet.create({
   row: { flexDirection: "row", alignItems: "center", paddingRight: 16, height: 80 },
   dotColumn: { width: 22, alignItems: "center", justifyContent: "center" },
+  checkColumn: { width: 50 },
   unreadDot: { width: 10, height: 10, borderRadius: 5 },
   text: {
     flex: 1,
@@ -167,7 +197,6 @@ const styles = StyleSheet.create({
   preview: { flex: 1, fontSize: 15, lineHeight: 19, letterSpacing: -0.2 },
   typing: { borderRadius: 12, paddingHorizontal: 6, paddingVertical: 3, marginTop: 2 },
   muteIcon: { marginLeft: 6, marginTop: 3 },
-  actions: { flexDirection: "row" },
-  action: { width: 78, alignItems: "center", justifyContent: "center", gap: 4 },
-  actionLabel: { color: "#FFFFFF", fontSize: 12, fontWeight: "500" },
+  actions: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 12 },
+  action: { width: 60, height: 52, borderRadius: 26, alignItems: "center", justifyContent: "center" },
 });

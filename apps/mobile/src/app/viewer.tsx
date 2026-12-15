@@ -3,9 +3,9 @@ import { router, useLocalSearchParams } from "expo-router";
 import * as Sharing from "expo-sharing";
 import { useVideoPlayer, VideoView } from "expo-video";
 import { File, Paths } from "expo-file-system";
-import { Platform, Pressable, StyleSheet, View } from "react-native";
+import { Platform, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Icon } from "../components/Icon";
+import { GlassButton } from "../components/Glass";
 
 function VideoPlayer({ url }: { url: string }) {
   const player = useVideoPlayer(url, (p) => {
@@ -32,13 +32,9 @@ export default function Viewer() {
       ) : (
         <Image source={{ uri: url }} style={StyleSheet.absoluteFill} contentFit="contain" />
       )}
-      <View style={[styles.bar, { top: insets.top + 8 }]}>
-        <Pressable onPress={() => router.back()} style={styles.button} accessibilityLabel="Close" hitSlop={8}>
-          <Icon name="close" size={18} color="#FFFFFF" weight="semibold" />
-        </Pressable>
-        <Pressable onPress={() => void share().catch(() => {})} style={styles.button} accessibilityLabel="Share" hitSlop={8}>
-          <Icon name="share" size={18} color="#FFFFFF" weight="semibold" />
-        </Pressable>
+      <View style={[styles.bar, { top: insets.top }]}>
+        <GlassButton icon="close" iconSize={18} color="#FFFFFF" label="Close" onPress={() => router.back()} />
+        <GlassButton icon="share" iconSize={19} color="#FFFFFF" label="Share" onPress={() => void share().catch(() => {})} />
       </View>
     </View>
   );
@@ -47,5 +43,4 @@ export default function Viewer() {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: "#000" },
   bar: { position: "absolute", left: 16, right: 16, flexDirection: "row", justifyContent: "space-between" },
-  button: { width: 36, height: 36, borderRadius: 18, backgroundColor: "#FFFFFF2E", alignItems: "center", justifyContent: "center" },
 });

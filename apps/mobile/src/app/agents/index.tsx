@@ -33,7 +33,7 @@ export default function Agents() {
         options={{
           headerRight: () => (
             <Pressable onPress={() => router.push("/agents/new")} hitSlop={10} accessibilityLabel="New agent">
-              <Icon name="plus" size={22} color={theme.accent} />
+              <Icon name="plus" size={22} color={Platform.OS === "ios" ? theme.label : theme.accent} />
             </Pressable>
           ),
         }}

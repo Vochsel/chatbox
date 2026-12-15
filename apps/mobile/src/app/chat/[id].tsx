@@ -1,13 +1,14 @@
 import type { Agent, Conversation, MessageEffect } from "@chatbox/protocol";
 import { router, Stack, useFocusEffect, useLocalSearchParams } from "expo-router";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, FlatList, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
-import { KeyboardChatScrollView, KeyboardStickyView } from "react-native-keyboard-controller";
-import { useSharedValue, withSpring } from "react-native-reanimated";
+import { KeyboardStickyView, useReanimatedKeyboardAnimation } from "react-native-keyboard-controller";
+import Animated, { useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Avatar, ConversationAvatar } from "../../components/Avatar";
-import { Composer } from "../../components/Composer";
+import { CHAT_HEADER, ChatHeader } from "../../components/ChatHeader";
+import { Composer, useComposerInsets } from "../../components/Composer";
 import { isScreenEffect, ScreenEffect } from "../../components/Effects";
 import { Icon } from "../../components/Icon";
 import { MessageItem, type MeasuredMessage, type RowLayout } from "../../components/MessageItem";
@@ -32,7 +33,7 @@ import {
   useThread,
   type ChatMessage,
 } from "../../lib/chat";
-import { conversationTitle, firstName, formatPhone, formatTime, others, profileFor } from "../../lib/format";
+import { conversationTitle, firstName, formatTime, others, profileFor } from "../../lib/format";
 import { resetTyping, sendTyping } from "../../lib/realtime";
 import { useMe } from "../../lib/session";
 import { useTheme } from "../../theme";
@@ -80,7 +81,7 @@ function computeLayouts(messages: ChatMessage[], conversation: Conversation | un
       avatarSlot: isGroup && !mine,
       showAvatar: isGroup && !mine && !joinsNewer,
       tail: !joinsNewer,
-      gapAbove: (joinsOlder ? 2 : showTimestamp ? 0 : 10) + (m.reactions.length ? 14 : 0),
+      gapAbove: (joinsOlder ? 2 : showTimestamp ? 0 : 10) + (m.reactions.length ? 20 : 0),
       status,
     });
   });
@@ -110,6 +111,18 @@ function Chat({ id }: { id: string }) {
   const [screenEffect, setScreenEffect] = useState<{ id: string; effect: MessageEffect; text: string | null } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const reveal = useSharedValue(0);
+  const list = useRef<FlatList<ChatMessage>>(null);
+  const unread = chat.use((s) => Object.values(s.conversations).reduce((n, c) => n + (c.id === id ? 0 : c.unread_count), 0));
+
+  // The list ends where the keyboard begins. A short conversation stays at the top of the screen
+  // until the keyboard needs the room; a long one is pushed up, newest message in view.
+  const { rest: restInset, lift } = useComposerInsets();
+  const [composerHeight, setComposerHeight] = useState(restInset + 52);
+  const keyboard = useReanimatedKeyboardAnimation();
+  const frame = useAnimatedStyle(
+    () => ({ marginBottom: Math.max(0, -keyboard.height.value - lift * keyboard.progress.value) }),
+    [lift],
+  );
 
   useEffect(() => {
     if (!conversation) void fetchConversation(id).catch(() => setError("This conversation isn't available."));
@@ -191,24 +204,15 @@ function Chat({ id }: { id: string }) {
       reveal.value = withSpring(0, { damping: 18, stiffness: 180 });
     });
 
-  const intro = conversation ? (
-    <View style={styles.intro}>
-      <ConversationAvatar conversation={conversation} meId={me?.id} size={72} />
-      <Text style={[styles.introTitle, { color: theme.label }]}>{title}</Text>
-      {rest.length === 1 && rest[0]!.profile.kind === "agent" ? (
-        <Text style={[styles.introText, { color: theme.secondaryLabel }]}>
-          AI agent · @{rest[0]!.profile.handle}
-          {rest[0]!.profile.description ? `\n${rest[0]!.profile.description}` : ""}
-        </Text>
-      ) : rest.length === 1 && rest[0]!.profile.kind === "user" ? (
-        <Text style={[styles.introText, { color: theme.secondaryLabel }]}>{formatPhone(rest[0]!.profile.phone)}</Text>
-      ) : (
-        <Text style={[styles.introText, { color: theme.secondaryLabel }]}>
-          {rest.length + 1} people and agents
-        </Text>
-      )}
-    </View>
-  ) : undefined;
+  const only = rest.length === 1 ? rest[0]!.profile : undefined;
+  const intro =
+    only?.kind === "agent" ? (
+      <Text style={[styles.intro, { color: theme.secondaryLabel }]}>
+        AI agent · @{only.handle}
+        {only.description ? `\n${only.description}` : ""}
+      </Text>
+    ) : undefined;
+  const openDetails = () => router.push({ pathname: "/details/[id]", params: { id } });
 
   const typingRow = typers.length ? (
     <View style={styles.typingRow}>
@@ -219,19 +223,19 @@ function Chat({ id }: { id: string }) {
     </View>
   ) : undefined;
 
+  const headerSpace = Platform.OS === "ios" ? insets.top + CHAT_HEADER + 8 : 8;
+
   return (
     <View style={[styles.screen, { backgroundColor: theme.background }]}>
       <Stack.Screen
         options={{
           title,
           headerTitleAlign: "center",
-          headerTransparent: Platform.OS === "ios",
-          headerBlurEffect: Platform.OS === "ios" ? theme.headerBlur : undefined,
-          headerStyle: Platform.OS === "ios" ? undefined : { backgroundColor: theme.background },
+          headerStyle: { backgroundColor: theme.background },
           headerTitle: () =>
             conversation ? (
               <Pressable
-                onPress={() => router.push({ pathname: "/details/[id]", params: { id } })}
+                onPress={openDetails}
                 style={styles.headerTitle}
                 accessibilityLabel={`${title}, details`}
               >
@@ -257,43 +261,63 @@ function Chat({ id }: { id: string }) {
         </View>
       ) : (
         <GestureDetector gesture={pan}>
-          <FlatList
-            data={thread.messages}
-            inverted
-            keyExtractor={rowKey}
-            keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"}
-            keyboardShouldPersistTaps="handled"
-            renderScrollComponent={(props) => (
-              <KeyboardChatScrollView {...props} inverted offset={Math.max(0, insets.bottom - 8)} />
-            )}
-            contentContainerStyle={{ paddingTop: 8, paddingBottom: Platform.OS === "ios" ? insets.top + 60 : 8 }}
-            renderItem={({ item, index }) => (
-              <MessageItem
-                message={item}
-                layout={layouts[index]!}
-                mine={isMine(item)}
-                sender={profileFor(conversation, item.sender)}
-                replyTo={item.reply_to_id ? byId.get(item.reply_to_id) : undefined}
-                meId={me?.id}
-                reveal={reveal}
-                effect={freshEffects[item.id]}
-                onLongPress={setMenu}
-                onRetry={onRetry}
-                onEffectDone={consumeEffect}
-              />
-            )}
-            ListHeaderComponent={typingRow}
-            ListFooterComponent={
-              thread.nextBefore ? <ActivityIndicator style={styles.older} /> : thread.messages.length < 30 ? intro : undefined
-            }
-            onEndReached={() => void loadOlder(id)}
-            onEndReachedThreshold={0.6}
-            maintainVisibleContentPosition={{ minIndexForVisible: 1 }}
-          />
+          <Animated.View style={[styles.screen, frame]}>
+            <FlatList
+              ref={list}
+              data={thread.messages}
+              inverted
+              keyExtractor={rowKey}
+              keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"}
+              keyboardShouldPersistTaps="handled"
+              contentInsetAdjustmentBehavior="never"
+              automaticallyAdjustsScrollIndicatorInsets={false}
+              // Inverted: the top of the list is the bottom of the screen.
+              scrollIndicatorInsets={{ top: composerHeight, bottom: headerSpace }}
+              contentContainerStyle={[styles.messages, { paddingTop: composerHeight + 6, paddingBottom: headerSpace }]}
+              renderItem={({ item, index }) => (
+                <MessageItem
+                  message={item}
+                  layout={layouts[index]!}
+                  mine={isMine(item)}
+                  sender={profileFor(conversation, item.sender)}
+                  replyTo={item.reply_to_id ? byId.get(item.reply_to_id) : undefined}
+                  meId={me?.id}
+                  reveal={reveal}
+                  effect={freshEffects[item.id]}
+                  onLongPress={setMenu}
+                  onRetry={onRetry}
+                  onEffectDone={consumeEffect}
+                />
+              )}
+              ListHeaderComponent={typingRow}
+              ListFooterComponent={
+                thread.nextBefore ? <ActivityIndicator style={styles.older} /> : intro
+              }
+              onEndReached={() => void loadOlder(id)}
+              onEndReachedThreshold={0.6}
+              // Reading older messages isn't disturbed by new ones; at the bottom, new ones scroll in.
+              maintainVisibleContentPosition={{ minIndexForVisible: 0, autoscrollToTopThreshold: 120 }}
+            />
+          </Animated.View>
         </GestureDetector>
       )}
 
-      <KeyboardStickyView offset={{ closed: 0, opened: Math.max(0, insets.bottom - 8) }}>
+      {Platform.OS === "ios" ? (
+        <ChatHeader
+          conversation={conversation}
+          meId={me?.id}
+          title={title}
+          unread={unread}
+          onBack={() => (router.canGoBack() ? router.back() : router.replace("/"))}
+          onDetails={openDetails}
+        />
+      ) : null}
+
+      <KeyboardStickyView
+        offset={{ closed: 0, opened: lift }}
+        style={styles.composer}
+        onLayout={(e) => setComposerHeight(e.nativeEvent.layout.height)}
+      >
         <Composer
           meId={me?.id}
           placeholder={agents.length === 1 && rest.length === 1 ? `Message ${agents[0]!.name}` : "Message"}
@@ -304,7 +328,10 @@ function Chat({ id }: { id: string }) {
           editing={editing}
           onCancelEdit={() => setEditing(null)}
           onTyping={(state) => sendTyping(id, state)}
-          onSend={(draft) => void send(id, draft)}
+          onSend={(draft) => {
+            void send(id, draft);
+            list.current?.scrollToOffset({ offset: 0, animated: true });
+          }}
           onEdit={(message, text) => void edit(message, text).catch((e) => alertError("Couldn't edit", e))}
         />
       </KeyboardStickyView>
@@ -339,9 +366,9 @@ const styles = StyleSheet.create({
   headerTitle: { alignItems: "center", gap: 1, maxWidth: 220 },
   headerName: { flexDirection: "row", alignItems: "center", gap: 2 },
   headerNameText: { fontSize: 11, fontWeight: "500" },
-  intro: { alignItems: "center", paddingTop: 24, paddingBottom: 12, gap: 6, paddingHorizontal: 32 },
-  introTitle: { fontSize: 20, fontWeight: "600", marginTop: 6 },
-  introText: { fontSize: 14, textAlign: "center", lineHeight: 19 },
+  messages: { flexGrow: 1, justifyContent: "flex-end" },
+  composer: { position: "absolute", left: 0, right: 0, bottom: 0 },
+  intro: { fontSize: 12, textAlign: "center", lineHeight: 16, paddingTop: 12, paddingHorizontal: 40 },
   older: { paddingVertical: 16 },
   typingRow: { flexDirection: "row", alignItems: "flex-end", gap: 8, paddingHorizontal: 20, paddingTop: 10 },
 });

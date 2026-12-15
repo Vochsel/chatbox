@@ -10,6 +10,9 @@ import { Icon } from "./Icon";
 import { VideoPoster } from "./VideoPoster";
 import { VoiceNote } from "./VoiceNote";
 
+/** How long to hold a message before its menu opens. */
+export const HOLD_MS = 280;
+
 function fitted(media: Media, maxWidth: number, maxHeight = 320) {
   const ratio = media.width && media.height ? media.width / media.height : 4 / 3;
   let width = Math.min(maxWidth, ratio >= 1 ? maxWidth : maxHeight * ratio);
@@ -29,12 +32,20 @@ function openViewer(media: Media) {
   router.push({ pathname: "/viewer", params: { url: media.url, kind: media.kind, name: media.filename ?? "" } });
 }
 
-export function ImageAttachment({ media, uploading }: { media: Media; uploading?: boolean }) {
+type Held = { media: Media; uploading?: boolean; onLongPress?: () => void };
+
+export function ImageAttachment({ media, uploading, onLongPress }: Held) {
   const theme = useTheme();
   const { width: screen } = useWindowDimensions();
   const size = fitted(media, Math.min(screen * 0.66, 280));
   return (
-    <Pressable onPress={() => !uploading && openViewer(media)}>
+    <Pressable
+      onPress={() => !uploading && openViewer(media)}
+      onLongPress={onLongPress}
+      delayLongPress={HOLD_MS}
+      accessibilityRole="imagebutton"
+      accessibilityLabel="Photo"
+    >
       <Image
         source={{ uri: media.url }}
         style={[styles.media, size, { backgroundColor: theme.fill, opacity: uploading ? 0.6 : 1 }]}
@@ -46,12 +57,14 @@ export function ImageAttachment({ media, uploading }: { media: Media; uploading?
   );
 }
 
-export function VideoAttachment({ media, uploading }: { media: Media; uploading?: boolean }) {
+export function VideoAttachment({ media, uploading, onLongPress }: Held) {
   const { width: screen } = useWindowDimensions();
   const size = fitted(media, Math.min(screen * 0.66, 280));
   return (
     <Pressable
       onPress={() => !uploading && openViewer(media)}
+      onLongPress={onLongPress}
+      delayLongPress={HOLD_MS}
       accessibilityRole="button"
       accessibilityLabel={media.duration_ms ? `Video, ${formatDuration(media.duration_ms)}` : "Video"}
     >
@@ -65,11 +78,15 @@ export function VideoAttachment({ media, uploading }: { media: Media; uploading?
   );
 }
 
-export function FileAttachment({ media, mine, tail }: { media: Media; mine: boolean; tail: boolean }) {
+export function FileAttachment({ media, mine, tail, onLongPress }: Held & { mine: boolean; tail: boolean }) {
   const theme = useTheme();
   const color = mine ? theme.sentText : theme.receivedText;
   return (
-    <Pressable onPress={() => void WebBrowser.openBrowserAsync(media.url).catch(() => {})}>
+    <Pressable
+      onPress={() => void WebBrowser.openBrowserAsync(media.url).catch(() => {})}
+      onLongPress={onLongPress}
+      delayLongPress={HOLD_MS}
+    >
       <Bubble color={mine ? theme.sentBubble : theme.receivedBubble} mine={mine} tail={tail} style={styles.file}>
         <View style={[styles.fileIcon, { backgroundColor: mine ? "#FFFFFF33" : theme.fill }]}>
           <Icon name="file" size={20} color={color} />
@@ -92,16 +109,12 @@ export function Attachment({
   mine,
   tail,
   uploading,
-}: {
-  media: Media;
-  mine: boolean;
-  tail: boolean;
-  uploading?: boolean;
-}) {
+  onLongPress,
+}: Held & { mine: boolean; tail: boolean }) {
   if (media.voice_note || media.kind === "audio") return <VoiceNote media={media} mine={mine} tail={tail} />;
-  if (media.kind === "image") return <ImageAttachment media={media} uploading={uploading} />;
-  if (media.kind === "video") return <VideoAttachment media={media} uploading={uploading} />;
-  return <FileAttachment media={media} mine={mine} tail={tail} />;
+  if (media.kind === "image") return <ImageAttachment media={media} uploading={uploading} onLongPress={onLongPress} />;
+  if (media.kind === "video") return <VideoAttachment media={media} uploading={uploading} onLongPress={onLongPress} />;
+  return <FileAttachment media={media} mine={mine} tail={tail} onLongPress={onLongPress} />;
 }
 
 const styles = StyleSheet.create({

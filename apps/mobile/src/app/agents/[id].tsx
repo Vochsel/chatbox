@@ -96,7 +96,7 @@ export default function AgentDetail() {
   };
 
   return (
-    <ScrollView style={{ backgroundColor: theme.groupedBackground }} contentContainerStyle={{ paddingBottom: 48 }}>
+    <ScrollView style={{ backgroundColor: theme.groupedBackground }} contentInsetAdjustmentBehavior="automatic" contentContainerStyle={{ paddingBottom: 48 }}>
       <Stack.Screen
         options={{
           title: agent.name,

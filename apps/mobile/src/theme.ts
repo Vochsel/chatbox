@@ -12,6 +12,8 @@ const light = {
   dark: false,
   accent: "#007AFF",
   background: "#FFFFFF",
+  /** Sheets sit a step above the screen behind them. */
+  sheet: "#FFFFFF",
   groupedBackground: "#F2F2F7",
   cell: "#FFFFFF",
   cellPressed: "#E5E5EA",
@@ -25,6 +27,7 @@ const light = {
   sentText: "#FFFFFF",
   receivedBubble: "#E9E9EB",
   receivedText: "#000000",
+  quoteLine: "#D8D8DC",
   composerBorder: "#C7C7CC",
   composerBackground: "#FFFFFF",
   destructive: "#FF3B30",
@@ -35,13 +38,16 @@ const light = {
   avatarBottom: "#858994",
   agentTop: "#7D7AFF",
   agentBottom: "#5E5CE6",
-  headerBlur: "systemChromeMaterialLight" as "systemChromeMaterialLight" | "systemChromeMaterialDark",
+  /** Floating controls where the system has no glass. */
+  raised: "#FFFFFFF2",
+  raisedBorder: "#3C3C4324",
 };
 
 const dark: typeof light = {
   dark: true,
   accent: "#0A84FF",
   background: "#000000",
+  sheet: "#1C1C1E",
   groupedBackground: "#000000",
   cell: "#1C1C1E",
   cellPressed: "#2C2C2E",
@@ -55,6 +61,7 @@ const dark: typeof light = {
   sentText: "#FFFFFF",
   receivedBubble: "#26252A",
   receivedText: "#FFFFFF",
+  quoteLine: "#3A3A3C",
   composerBorder: "#3A3A3C",
   composerBackground: "#000000",
   destructive: "#FF453A",
@@ -65,7 +72,8 @@ const dark: typeof light = {
   avatarBottom: "#48484A",
   agentTop: "#7D7AFF",
   agentBottom: "#5E5CE6",
-  headerBlur: "systemChromeMaterialDark",
+  raised: "#2C2C2EF2",
+  raisedBorder: "#FFFFFF1F",
 };
 
 export type Theme = typeof light;

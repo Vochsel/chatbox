@@ -1,7 +1,7 @@
 import type { AgentCredentials, OwnedAgent } from "@chatbox/protocol";
 import { router, Stack } from "expo-router";
 import { useState } from "react";
-import { Pressable, ScrollView, Text } from "react-native";
+import { Platform, Pressable, ScrollView, StyleSheet, Text } from "react-native";
 import { AgentForm, type AgentFields } from "../../components/AgentForm";
 import { CredentialsCard } from "../../components/Credentials";
 import { Row, Section } from "../../components/Grouped";
@@ -44,24 +44,29 @@ export default function NewAgent() {
   };
 
   return (
-    <ScrollView style={{ backgroundColor: theme.groupedBackground }} contentContainerStyle={{ paddingBottom: 48 }}>
+    <ScrollView
+      style={{ backgroundColor: theme.groupedBackground }}
+      contentContainerStyle={{ paddingBottom: 48 }}
+      contentInsetAdjustmentBehavior="automatic"
+      keyboardShouldPersistTaps="handled"
+    >
       <Stack.Screen
         options={{
           title: created ? "Agent Created" : "New Agent",
           headerLeft: () =>
             created ? null : (
               <Pressable onPress={() => router.back()} hitSlop={10}>
-                <Text style={{ color: theme.accent, fontSize: 17 }}>Cancel</Text>
+                <Text style={[styles.action, { color: Platform.OS === "ios" ? theme.label : theme.accent }]}>Cancel</Text>
               </Pressable>
             ),
           headerRight: () =>
             created ? (
               <Pressable onPress={() => router.back()} hitSlop={10}>
-                <Text style={{ color: theme.accent, fontSize: 17, fontWeight: "600" }}>Done</Text>
+                <Text style={[styles.action, { color: theme.accent, fontWeight: "600" }]}>Done</Text>
               </Pressable>
             ) : (
               <Pressable onPress={() => void create()} disabled={!valid || busy} hitSlop={10}>
-                <Text style={{ color: theme.accent, fontSize: 17, fontWeight: "600", opacity: valid && !busy ? 1 : 0.4 }}>
+                <Text style={[styles.action, { color: theme.accent, fontWeight: "600", opacity: valid && !busy ? 1 : 0.4 }]}>
                   Create
                 </Text>
               </Pressable>
@@ -88,3 +93,8 @@ export default function NewAgent() {
     </ScrollView>
   );
 }
+
+const styles = StyleSheet.create({
+  // Room inside the glass capsule iOS puts around header buttons.
+  action: { fontSize: 17, paddingHorizontal: Platform.OS === "ios" ? 6 : 0 },
+});

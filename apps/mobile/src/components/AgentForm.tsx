@@ -116,7 +116,7 @@ export function AgentForm({
 }
 
 const styles = StyleSheet.create({
-  field: { flexDirection: "row", alignItems: "flex-start", paddingHorizontal: 16, paddingVertical: 12, gap: 12 },
+  field: { flexDirection: "row", alignItems: "flex-start", paddingHorizontal: 18, paddingVertical: 15, gap: 12 },
   label: { fontSize: 17, width: 100, paddingTop: Platform.OS === "web" ? 0 : 1 },
   inputWrap: { flex: 1, flexDirection: "row" },
   input: { flex: 1, fontSize: 17, padding: 0, ...(Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : {}) },

@@ -119,7 +119,7 @@ const styles = StyleSheet.create({
   title: { fontSize: 28, fontWeight: "700" },
   subtitle: { fontSize: 16, textAlign: "center", marginTop: 10, lineHeight: 22 },
   boxes: { flexDirection: "row", gap: 9, marginTop: 34 },
-  box: { width: 46, height: 56, borderRadius: 12, alignItems: "center", justifyContent: "center", borderWidth: 0 },
+  box: { width: 46, height: 56, borderRadius: 16, alignItems: "center", justifyContent: "center", borderWidth: 0 },
   digit: { fontSize: 26, fontWeight: "600" },
   hidden: { position: "absolute", opacity: 0, width: 1, height: 1 },
   error: { marginTop: 16, fontSize: 15, textAlign: "center" },

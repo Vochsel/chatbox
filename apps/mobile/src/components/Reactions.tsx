@@ -17,6 +17,16 @@ export function ReactionBadges({ reactions, mine, meId }: { reactions: Reaction[
   const shown = [...groups.values()].slice(0, 3);
   return (
     <View style={[styles.wrap, mine ? styles.left : styles.right]} pointerEvents="none">
+      {[styles.dot, styles.speck].map((style, i) => (
+        <View
+          key={i}
+          style={[
+            style,
+            mine ? { left: i ? 25 : 18 } : { right: i ? 25 : 18 },
+            { backgroundColor: shown[0]!.mineToo ? theme.accent : theme.receivedBubble, borderColor: theme.background },
+          ]}
+        />
+      ))}
       {shown.map((g, i) => (
         <View
           key={g.emoji}
@@ -41,9 +51,9 @@ export function ReactionBadges({ reactions, mine, meId }: { reactions: Reaction[
 }
 
 const styles = StyleSheet.create({
-  wrap: { position: "absolute", top: -18, flexDirection: "row", zIndex: 5 },
-  left: { left: -14 },
-  right: { right: -14 },
+  wrap: { position: "absolute", top: -24, flexDirection: "row", zIndex: 5 },
+  left: { left: -20 },
+  right: { right: -20 },
   badge: {
     minWidth: 32,
     height: 32,
@@ -54,6 +64,8 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+  dot: { position: "absolute", top: 23, width: 10, height: 10, borderRadius: 5, borderWidth: 1 },
+  speck: { position: "absolute", top: 32, width: 5, height: 5, borderRadius: 3, borderWidth: 0.5 },
   emoji: { fontSize: 15 },
   count: { fontSize: 11, fontWeight: "700", marginLeft: 1 },
 });

@@ -9,16 +9,19 @@ import {
 import * as DocumentPicker from "expo-document-picker";
 import * as Haptics from "expo-haptics";
 import { Image } from "expo-image";
+import { LinearGradient } from "expo-linear-gradient";
 import * as ImagePicker from "expo-image-picker";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { Keyboard, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import Animated, { FadeIn, ZoomIn } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { ChatMessage, Draft } from "../lib/chat";
 import { formatDuration, messagePreview } from "../lib/format";
 import { fromDocument, fromPickerAsset, guessType, type LocalFile } from "../lib/upload";
 import { useTheme } from "../theme";
 import { Avatar } from "./Avatar";
-import { BUBBLE_EFFECTS, SCREEN_EFFECTS } from "./Effects";
+import { EffectPicker } from "./EffectPicker";
+import { Glass, GlassButton } from "./Glass";
 import { Icon, type IconName } from "./Icon";
 import { VideoPoster } from "./VideoPoster";
 import { Waveform } from "./VoiceNote";
@@ -27,6 +30,16 @@ import { alertError, permissionOff } from "../lib/dialogs";
 const haptic = () => {
   if (Platform.OS !== "web") void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
 };
+
+/** Height of the field and the + button. */
+const FIELD = 40;
+
+/** The gap under the composer at rest, and how much of it goes away when the keyboard is up. */
+export function useComposerInsets(): { rest: number; lift: number } {
+  const insets = useSafeAreaInsets();
+  const rest = Math.max(insets.bottom - 6, 10);
+  return { rest, lift: rest - 10 };
+}
 
 export function Composer({
   onSend,
@@ -40,6 +53,7 @@ export function Composer({
   mentionable = [],
   placeholder = "Message",
   meId,
+  background,
 }: {
   /** Return (or resolve) false if it wasn't sent, to put the draft back. */
   onSend: (draft: Draft) => void | boolean | Promise<boolean | void>;
@@ -53,9 +67,12 @@ export function Composer({
   mentionable?: Agent[];
   placeholder?: string;
   meId?: string;
+  /** The color behind the composer, when it isn't the screen's own. */
+  background?: string;
 }) {
   const theme = useTheme();
-  const insets = useSafeAreaInsets();
+  const behind = background ?? theme.background;
+  const { rest } = useComposerInsets();
   const [text, setText] = useState("");
   const [files, setFiles] = useState<LocalFile[]>([]);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -125,6 +142,8 @@ export function Composer({
 
   const pick = async (source: "camera" | "photos" | "files") => {
     setMenuOpen(false);
+    // iOS can't present a picker while the menu is still going away.
+    if (Platform.OS === "ios") await new Promise((done) => setTimeout(done, 350));
     try {
       if (source === "files") {
         const result = await DocumentPicker.getDocumentAsync({ multiple: true, copyToCacheDirectory: true });
@@ -157,9 +176,16 @@ export function Composer({
       : null;
 
   return (
-    <View style={[styles.wrap, { paddingBottom: Math.max(insets.bottom, 8), backgroundColor: theme.background }]}>
+    <View style={[styles.wrap, { paddingBottom: rest }]}>
+      {/* Messages fade out as they pass behind the field. */}
+      <LinearGradient
+        pointerEvents="none"
+        colors={[`${behind}00`, `${behind}CC`, behind]}
+        locations={[0, 0.45, 1]}
+        style={[StyleSheet.absoluteFill, { top: -10 }]}
+      />
       {suggestions.length ? (
-        <View style={[styles.suggestions, { backgroundColor: theme.cell, borderColor: theme.separator }]}>
+        <Glass style={styles.suggestions}>
           {suggestions.map((agent) => (
             <Pressable
               key={agent.id}
@@ -171,25 +197,35 @@ export function Composer({
               <Text style={{ color: theme.secondaryLabel }}>@{agent.handle}</Text>
             </Pressable>
           ))}
-        </View>
+        </Glass>
       ) : null}
 
-      {menuOpen ? (
-        <View style={[styles.menu, { backgroundColor: theme.cell, shadowColor: "#000" }]}>
-          <MenuItem icon="camera" label="Camera" color="#8E8E93" onPress={() => void pick("camera")} />
-          <MenuItem icon="photos" label="Photos" color="#34C759" onPress={() => void pick("photos")} />
-          <MenuItem icon="file" label="Files" color="#0A84FF" onPress={() => void pick("files")} />
-          <MenuItem
-            icon="mic"
-            label="Audio"
-            color="#FF9F0A"
-            onPress={() => {
-              setMenuOpen(false);
-              setRecording(true);
-            }}
+      <Modal visible={menuOpen} transparent animationType="none" onRequestClose={() => setMenuOpen(false)} statusBarTranslucent>
+        <Animated.View entering={FadeIn.duration(160)} style={StyleSheet.absoluteFill}>
+          <Pressable
+            style={[StyleSheet.absoluteFill, { backgroundColor: theme.dark ? "#00000073" : "#FFFFFF8C" }]}
+            onPress={() => setMenuOpen(false)}
+            accessibilityRole="button"
+            accessibilityLabel="Close"
           />
-        </View>
-      ) : null}
+        </Animated.View>
+        <Animated.View entering={ZoomIn.duration(200)} style={[styles.menuPlace, { bottom: rest }]}>
+          <Glass style={styles.menu}>
+            <MenuItem icon="camera" label="Camera" color="#8E8E93" onPress={() => void pick("camera")} />
+            <MenuItem icon="photos" label="Photos" color="#34C759" onPress={() => void pick("photos")} />
+            <MenuItem
+              icon="waveform"
+              label="Audio"
+              color="#FF3B30"
+              onPress={() => {
+                setMenuOpen(false);
+                setRecording(true);
+              }}
+            />
+            <MenuItem icon="file" label="Files" color="#0A84FF" onPress={() => void pick("files")} />
+          </Glass>
+        </Animated.View>
+      </Modal>
 
       {recording ? (
         <VoiceRecorder
@@ -202,15 +238,17 @@ export function Composer({
         />
       ) : (
         <View style={styles.row}>
-          <Pressable
-            onPress={() => setMenuOpen((v) => !v)}
-            style={[styles.plus, { backgroundColor: theme.fill }]}
-            accessibilityLabel="Add attachment"
-            hitSlop={6}
-          >
-            <Icon name={menuOpen ? "close" : "plus"} size={18} color={theme.secondaryLabel} weight="semibold" />
-          </Pressable>
-          <View style={[styles.field, { borderColor: theme.composerBorder, backgroundColor: theme.composerBackground }]}>
+          <GlassButton
+            icon="plus"
+            iconSize={19}
+            size={FIELD}
+            label="Add attachment"
+            onPress={() => {
+              Keyboard.dismiss();
+              setMenuOpen(true);
+            }}
+          />
+          <Glass style={styles.field}>
             {banner ? (
               <View style={[styles.banner, { borderBottomColor: theme.separator }]}>
                 <View style={{ flex: 1 }}>
@@ -263,7 +301,7 @@ export function Composer({
                 onChangeText={changeText}
                 onSelectionChange={(e) => setSelection(e.nativeEvent.selection)}
                 placeholder={placeholder}
-                placeholderTextColor={theme.tertiaryLabel}
+                placeholderTextColor={theme.secondaryLabel}
                 multiline
                 style={[styles.input, { color: theme.label }]}
                 onFocus={() => setMenuOpen(false)}
@@ -286,15 +324,15 @@ export function Composer({
                   accessibilityLabel={editing ? "Save edit" : "Send"}
                   hitSlop={6}
                 >
-                  <Icon name={editing ? "check" : "send"} size={16} color="#FFFFFF" weight="bold" />
+                  <Icon name={editing ? "check" : "send"} size={17} color="#FFFFFF" weight="bold" />
                 </Pressable>
               ) : (
                 <Pressable onPress={() => setRecording(true)} style={styles.mic} accessibilityLabel="Record audio" hitSlop={6}>
-                  <Icon name="waveform" size={20} color={theme.tertiaryLabel} weight="medium" />
+                  <Icon name="waveform" size={21} color={theme.secondaryLabel} weight="medium" />
                 </Pressable>
               )}
             </View>
-          </View>
+          </Glass>
         </View>
       )}
 
@@ -316,7 +354,7 @@ function MenuItem({ icon, label, color, onPress }: { icon: IconName; label: stri
   return (
     <Pressable onPress={onPress} style={({ pressed }) => [styles.menuItem, pressed && { backgroundColor: theme.cellPressed }]}>
       <View style={[styles.menuIcon, { backgroundColor: color }]}>
-        <Icon name={icon} size={18} color="#FFFFFF" />
+        <Icon name={icon} size={19} color="#FFFFFF" />
       </View>
       <Text style={[styles.menuLabel, { color: theme.label }]}>{label}</Text>
     </Pressable>
@@ -386,10 +424,8 @@ function VoiceRecorder({ onCancel, onDone }: { onCancel: () => void; onDone: (fi
 
   return (
     <View style={styles.row}>
-      <Pressable onPress={onCancel} style={[styles.plus, { backgroundColor: theme.fill }]} accessibilityLabel="Cancel recording">
-        <Icon name="close" size={16} color={theme.secondaryLabel} weight="semibold" />
-      </Pressable>
-      <View style={[styles.field, styles.recording, { borderColor: theme.composerBorder }]}>
+      <GlassButton icon="close" iconSize={17} size={FIELD} label="Cancel recording" onPress={onCancel} />
+      <Glass style={[styles.field, styles.recording]}>
         <View style={[styles.recDot, { backgroundColor: ready ? theme.destructive : theme.tertiaryLabel }]} />
         <Text style={[styles.recTime, { color: theme.label }]}>{formatDuration(state.durationMillis)}</Text>
         <View style={{ flex: 1, alignItems: "flex-end", overflow: "hidden" }}>
@@ -401,85 +437,32 @@ function VoiceRecorder({ onCancel, onDone }: { onCancel: () => void; onDone: (fi
           style={[styles.send, { backgroundColor: theme.accent, opacity: ready ? 1 : 0.4 }]}
           accessibilityLabel="Send audio message"
         >
-          <Icon name="send" size={16} color="#FFFFFF" weight="bold" />
+          <Icon name="send" size={17} color="#FFFFFF" weight="bold" />
         </Pressable>
-      </View>
+      </Glass>
     </View>
   );
 }
 
-/** Long-press send: pick a bubble or screen effect. */
-function EffectPicker({
-  visible,
-  onClose,
-  onPick,
-  preview,
-}: {
-  visible: boolean;
-  onClose: () => void;
-  onPick: (effect: MessageEffect) => void;
-  preview: string;
-}) {
-  const theme = useTheme();
-  const [tab, setTab] = useState<"bubble" | "screen">("bubble");
-  return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <Pressable style={styles.effectBackdrop} onPress={onClose}>
-        <Pressable style={[styles.effectSheet, { backgroundColor: theme.groupedBackground }]} onPress={() => {}}>
-          <Text style={[styles.effectTitle, { color: theme.label }]}>Send with effect</Text>
-          <View style={[styles.segment, { backgroundColor: theme.fill }]}>
-            {(["bubble", "screen"] as const).map((t) => (
-              <Pressable
-                key={t}
-                onPress={() => setTab(t)}
-                style={[styles.segmentItem, tab === t && { backgroundColor: theme.cell }]}
-              >
-                <Text style={{ color: theme.label, fontWeight: "600", fontSize: 13 }}>{t === "bubble" ? "Bubble" : "Screen"}</Text>
-              </Pressable>
-            ))}
-          </View>
-          <Text style={[styles.effectPreview, { backgroundColor: theme.sentBubble }]} numberOfLines={2}>
-            {preview || "Attachment"}
-          </Text>
-          {(tab === "bubble" ? BUBBLE_EFFECTS : SCREEN_EFFECTS).map((item) => (
-            <Pressable
-              key={item.effect}
-              onPress={() => onPick(item.effect)}
-              style={({ pressed }) => [styles.effectRow, { backgroundColor: pressed ? theme.cellPressed : theme.cell }]}
-            >
-              <Text style={[styles.effectLabel, { color: theme.label }]}>
-                {"emoji" in item ? `${item.emoji}  ` : ""}
-                {item.label}
-              </Text>
-              <Icon name="send" size={16} color={theme.accent} weight="bold" />
-            </Pressable>
-          ))}
-        </Pressable>
-      </Pressable>
-    </Modal>
-  );
-}
-
 const styles = StyleSheet.create({
-  wrap: { paddingTop: 6, paddingHorizontal: 8 },
+  wrap: { paddingTop: 6, paddingHorizontal: 14 },
   row: { flexDirection: "row", alignItems: "flex-end", gap: 8 },
-  plus: { width: 34, height: 34, borderRadius: 17, alignItems: "center", justifyContent: "center", marginBottom: 1 },
-  field: { flex: 1, borderWidth: StyleSheet.hairlineWidth * 2, borderRadius: 18, overflow: "hidden" },
+  field: { flex: 1, borderRadius: FIELD / 2 },
   inputRow: { flexDirection: "row", alignItems: "flex-end" },
   input: {
     flex: 1,
     fontSize: 17,
     lineHeight: 22,
-    minHeight: 34,
-    maxHeight: 140,
-    paddingLeft: 12,
+    minHeight: FIELD,
+    maxHeight: 150,
+    paddingLeft: 15,
     paddingRight: 6,
-    paddingTop: Platform.OS === "ios" ? 7 : 5,
-    paddingBottom: Platform.OS === "ios" ? 7 : 5,
+    paddingTop: 9,
+    paddingBottom: 9,
     ...(Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : {}),
   },
-  send: { width: 28, height: 28, borderRadius: 14, alignItems: "center", justifyContent: "center", margin: 3 },
-  mic: { width: 34, height: 34, alignItems: "center", justifyContent: "center" },
+  send: { width: 32, height: 32, borderRadius: 16, alignItems: "center", justifyContent: "center", margin: 4 },
+  mic: { width: FIELD + 2, height: FIELD, alignItems: "center", justifyContent: "center" },
   banner: {
     flexDirection: "row",
     alignItems: "center",
@@ -506,62 +489,24 @@ const styles = StyleSheet.create({
     textShadowRadius: 2,
   },
   remove: { position: "absolute", top: 3, right: 3, backgroundColor: "#FFFFFFCC", borderRadius: 10 },
-  menu: {
-    position: "absolute",
-    left: 8,
-    bottom: "100%",
-    marginBottom: 6,
-    borderRadius: 14,
-    paddingVertical: 6,
-    minWidth: 190,
-    shadowOpacity: 0.18,
-    shadowRadius: 18,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: 8,
-    zIndex: 20,
-  },
-  menuItem: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 14, paddingVertical: 9 },
-  menuIcon: { width: 30, height: 30, borderRadius: 15, alignItems: "center", justifyContent: "center" },
-  menuLabel: { fontSize: 17 },
+  menuPlace: { position: "absolute", left: 14, transformOrigin: "bottom left" },
+  menu: { borderRadius: 32, paddingVertical: 10, minWidth: 210, overflow: "hidden" },
+  menuItem: { flexDirection: "row", alignItems: "center", gap: 14, paddingLeft: 16, paddingRight: 24, paddingVertical: 9 },
+  menuIcon: { width: 38, height: 38, borderRadius: 19, alignItems: "center", justifyContent: "center" },
+  menuLabel: { fontSize: 19 },
   suggestions: {
     position: "absolute",
-    left: 50,
-    right: 8,
+    left: 62,
+    right: 14,
     bottom: "100%",
-    marginBottom: 4,
-    borderRadius: 12,
-    borderWidth: StyleSheet.hairlineWidth,
+    marginBottom: 6,
+    borderRadius: 22,
     overflow: "hidden",
     zIndex: 20,
   },
   suggestion: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 12, paddingVertical: 8 },
   suggestionName: { fontSize: 16, fontWeight: "600" },
-  recording: { flexDirection: "row", alignItems: "center", paddingLeft: 12, gap: 8, minHeight: 36 },
+  recording: { flexDirection: "row", alignItems: "center", paddingLeft: 15, gap: 8, minHeight: FIELD },
   recDot: { width: 10, height: 10, borderRadius: 5 },
   recTime: { fontSize: 15, fontVariant: ["tabular-nums"] },
-  effectBackdrop: { flex: 1, backgroundColor: "#0006", justifyContent: "flex-end" },
-  effectSheet: { borderTopLeftRadius: 16, borderTopRightRadius: 16, padding: 16, paddingBottom: 34, gap: 8 },
-  effectTitle: { fontSize: 17, fontWeight: "600", textAlign: "center", marginBottom: 4 },
-  segment: { flexDirection: "row", borderRadius: 9, padding: 2, marginBottom: 8 },
-  segmentItem: { flex: 1, alignItems: "center", paddingVertical: 6, borderRadius: 7 },
-  effectPreview: {
-    alignSelf: "flex-end",
-    color: "#FFFFFF",
-    fontSize: 17,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 18,
-    overflow: "hidden",
-    maxWidth: "75%",
-    marginBottom: 8,
-  },
-  effectRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 16,
-    paddingVertical: 13,
-    borderRadius: 12,
-  },
-  effectLabel: { fontSize: 17 },
 });

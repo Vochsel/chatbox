@@ -1,6 +1,7 @@
 import { type ReactNode } from "react";
 import { Pressable, StyleSheet, Switch, Text, View, type StyleProp, type ViewStyle } from "react-native";
 import { useTheme } from "../theme";
+import { hasGlass } from "./Glass";
 import { Icon, type IconName } from "./Icon";
 
 /** Inset grouped list sections, like Settings. */
@@ -19,7 +20,7 @@ export function Section({
   const rows = (Array.isArray(children) ? children : [children]).flat().filter(Boolean);
   return (
     <View style={[styles.section, style]}>
-      {header ? <Text style={[styles.header, { color: theme.secondaryLabel }]}>{header.toUpperCase()}</Text> : null}
+      {header ? <Text style={[styles.header, { color: theme.secondaryLabel }]}>{header}</Text> : null}
       <View style={[styles.card, { backgroundColor: theme.cell }]}>
         {rows.map((row, i) => (
           <View key={i}>
@@ -76,6 +77,9 @@ export function Row({
     <Pressable
       onPress={onPress}
       disabled={!onPress || disabled}
+      // A switch is its own control, so the row mustn't swallow it.
+      accessible={toggle === undefined}
+      accessibilityRole={onPress ? "button" : undefined}
       style={({ pressed }) => [styles.row, { backgroundColor: pressed ? theme.cellPressed : "transparent" }]}
     >
       {left}
@@ -101,7 +105,14 @@ export function Row({
       ) : null}
       {right}
       {toggle !== undefined ? (
-        <Switch value={toggle} onValueChange={onToggle} trackColor={{ true: theme.success }} disabled={disabled} />
+        <Switch
+          value={toggle}
+          onValueChange={onToggle}
+          trackColor={{ true: theme.success }}
+          disabled={disabled}
+          accessibilityLabel={label}
+          style={hasGlass ? styles.glassSwitch : undefined}
+        />
       ) : null}
       {chevron ? <Icon name="chevronRight" size={14} color={theme.tertiaryLabel} weight="semibold" /> : null}
     </Pressable>
@@ -110,11 +121,13 @@ export function Row({
 
 const styles = StyleSheet.create({
   section: { marginHorizontal: 16, marginTop: 22 },
-  header: { fontSize: 13, marginLeft: 16, marginBottom: 7 },
-  footer: { fontSize: 13, marginHorizontal: 16, marginTop: 7, lineHeight: 18 },
-  card: { borderRadius: 12, overflow: "hidden" },
-  separator: { height: StyleSheet.hairlineWidth, marginLeft: 16 },
-  row: { minHeight: 46, flexDirection: "row", alignItems: "center", paddingHorizontal: 16, paddingVertical: 8, gap: 12 },
+  header: { fontSize: 16, fontWeight: "600", marginLeft: 18, marginBottom: 8 },
+  footer: { fontSize: 13, marginHorizontal: 18, marginTop: 8, lineHeight: 18 },
+  card: { borderRadius: 26, overflow: "hidden" },
+  separator: { height: StyleSheet.hairlineWidth, marginHorizontal: 18 },
+  row: { minHeight: 52, flexDirection: "row", alignItems: "center", paddingHorizontal: 18, paddingVertical: 8, gap: 12 },
+  // iOS 26 draws its switch at the top of a frame sized for the old one.
+  glassSwitch: { transform: [{ translateY: 4 }] },
   iconTile: { width: 29, height: 29, borderRadius: 7, alignItems: "center", justifyContent: "center" },
   labels: { flex: 1 },
   label: { fontSize: 17 },
