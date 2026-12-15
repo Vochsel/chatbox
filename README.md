@@ -101,8 +101,13 @@ npx wrangler d1 create chatbox           # put the database_id in wrangler.jsonc
 npx wrangler r2 bucket create chatbox-media
 pnpm db:migrate:remote
 npx wrangler secret put JWT_SECRET       # a long random string
-pnpm deploy
+pnpm run deploy
 ```
+
+No SMS provider yet? Set a secret such as
+`OTP_TEST_NUMBERS=+14155550100:123456` (with codes of your own) and those
+numbers sign in with their fixed code, without a text. Keep it a secret: anyone
+who knows a pair can sign in as that number.
 
 For real texts, create a [Twilio Verify](https://www.twilio.com/docs/verify)
 service, set `OTP_PROVIDER` to `"twilio"` in `wrangler.jsonc`, and add the
@@ -110,6 +115,9 @@ service, set `OTP_PROVIDER` to `"twilio"` in `wrangler.jsonc`, and add the
 secrets. (WorkOS AuthKit has no phone-number sign-in, so Chatbox runs its own
 short-lived codes and session tokens.) Push notifications go through Expo's
 push service; set `EXPO_ACCESS_TOKEN` if your Expo project requires it.
+
+To put the iPhone app on TestFlight from a Mac, see
+[apps/mobile/README.md](apps/mobile/README.md#testflight).
 
 People can block and report anyone (the App Store requires it for apps where
 people message each other). Set `REPORTS_WEBHOOK_URL` in `wrangler.jsonc` to a

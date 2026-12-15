@@ -52,6 +52,23 @@ For the web: `npx expo start --web`.
 | `EXPO_PUBLIC_PRIVACY_URL` | Your privacy policy. Shown at sign-in and in Settings. |
 | `EXPO_PUBLIC_SUPPORT_URL` | Help & Support in Settings. |
 
+### TestFlight
+
+From a Mac with Xcode signed in to your Apple developer account:
+
+```bash
+cp .env.release.example .env.release   # team, bundle id, server, Expo project
+npx eas-cli init                       # prints the EAS_PROJECT_ID
+npx eas-cli credentials -p ios         # Push Notifications → set up the push key
+pnpm testflight                        # build, sign and upload
+```
+
+The first upload needs an app record: App Store Connect → Apps → + → New App,
+with the same bundle id. `pnpm testflight --no-upload` builds and signs without
+uploading, and registers the bundle id so it shows in that form.
+
+### EAS
+
 Build with EAS: `eas build --profile development` (or `preview`, `production`).
 Set `EXPO_PUBLIC_API_URL` for `preview` and `production` in `eas.json` first.
 
@@ -75,4 +92,4 @@ look. Before you submit, give the app its own identity: the accent color, bubble
 colors and shape all live in `src/theme.ts`, and the app icon in `assets/`.
 
 App Review also needs a way in. Set `OTP_TEST_NUMBERS` on the server (for
-example `+15005550006:424242`) and give reviewers that number and code.
+example `+15005550006:424242`, as a secret) and give reviewers that number and code.

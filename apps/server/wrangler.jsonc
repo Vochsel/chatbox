@@ -10,8 +10,8 @@
     {
       "binding": "DB",
       "database_name": "chatbox",
-      // Replace with the id `wrangler d1 create chatbox` prints.
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      // Running your own? Replace with the id `wrangler d1 create chatbox` prints.
+      "database_id": "3ff3aaea-c6cd-4ced-b3ac-4470a833459f",
       "migrations_dir": "migrations"
     }
   ],
@@ -30,13 +30,14 @@
     "DEV_EXPOSE_OTP": "false",
     // Country assumed for numbers typed without a "+", e.g. "US".
     "DEFAULT_COUNTRY": "US",
-    // Fixed codes for App Review / QA numbers: "+15555550100:123456,+15555550101:654321".
-    "OTP_TEST_NUMBERS": "",
     // Optional: an incoming webhook (Slack, Discord, your own) that gets each abuse report.
     "REPORTS_WEBHOOK_URL": ""
   }
   // Secrets (wrangler secret put …):
   //   JWT_SECRET            random 32+ bytes, signs access tokens and media URLs
+  //   OTP_TEST_NUMBERS      optional fixed codes for App Review and testers, which skip the
+  //                         text: "+15555550100:123456,+15555550101:654321". Anyone who knows
+  //                         a pair can sign in as that number, so keep it out of this file.
   //   TWILIO_ACCOUNT_SID    when OTP_PROVIDER is "twilio"
   //   TWILIO_AUTH_TOKEN
   //   TWILIO_VERIFY_SERVICE_SID
